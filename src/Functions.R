@@ -1,0 +1,5 @@
+library("tximport")
+library("edgeR")
+library("DESeq2")
+library("xlsx")
+library("ggplot2")
