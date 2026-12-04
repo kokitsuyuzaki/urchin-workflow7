@@ -4,7 +4,7 @@ set -e
 run(){
     snakemake -s $1 -j 8 --use-singularity \
         --singularity-args "-B /home/koki/urchin-workflow3,/home/koki/urchin-workflow4" \
-        --keep-going --rerun-incomplete
+        --keep-going --rerun-incomplete --rerun-triggers mtime
 }
 run workflow/qc.smk
 run workflow/quantification.smk

@@ -1,6 +1,6 @@
 # urchin-workflow7
 
-Cell-type deconvolution of 72h *H. pulcherrimus* bulk RNA-seq (gly, BMP-MO, BMP-RNA, Nodal-MO, Lefty-MO), adapted from urchin-workflow4. See CLAUDE.md for details.
+Cell-type deconvolution of 72h *H. pulcherrimus* bulk RNA-seq (gly, BMP-MO, BMP-RNA, Nodal-MO, Lefty-MO), adapted from urchin-workflow4. scRNA-seq references built from cont-72h cells are used: `integrated` (urchin-workflow3), and `integrated_n` and its variants `integrated_n_min1` / `_96h` / `_dapt` (urchin-workflow3n, neuron subtypes). See CLAUDE.md for details.
 
 This workflow consists of 6 workflows as follows:
 
