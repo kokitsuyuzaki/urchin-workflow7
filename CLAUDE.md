@@ -24,7 +24,12 @@
   - `integrated_n_min1`: integrated_n と同じだが細胞数で除外しない（最低1細胞）
   - `integrated_n_96h`: 少数4神経サブタイプ（Dorsal_esophagus, Cholinergic, Histaminergic, Ventral_esophagus）だけ cont-96h の細胞を追加（`src/reference.R` の第5・6引数）
   - `integrated_n_dapt`: 同じ4サブタイプだけ DAPT-72h の細胞を追加
-  - 1〜3（min1/96h/dapt）は trim × dwls/bayesprism/scdc のみ実行（`TARGETS` で指定）
+  - 1〜3（min1/96h/dapt）は trim × dwls/bayesprism/scdc のみ実行（`TARGETS` で指定）。min1 は後に raw も追加
+  - `integrated_n_min1_ver{1,2,3}` / `integrated_n_min1_ver{1,2,3}_mergeNonNeurons`（2026-12-07 追加）: 共同研究者の対応表 `data/261207 celltype修正版.xlsx`（ASCII 名のシンボリックリンク `data/celltype_merge.xlsx` 経由）で、min1 の神経15サブタイプを 10/7/3 分類に統合。`_mergeNonNeurons` は非神経細胞も `non-neurons` 1つに統合。`src/relabel.R`（rule `relabel`）が min1 参照のラベルだけを書き換え（細胞数・発現行列は不変であることを assert）、`data/ref/{ref}/celltype_map.tsv` に元ラベル→新ラベル→細胞数を出力。raw/trim × dwls/bayesprism/scdc
+    - コンテナは C ロケールなので、日本語のファイル名・列名を読むため `src/relabel.sh` で `LC_ALL=C.UTF-8` を設定。列は位置（1列目）と `version{N}` で選ぶ
+    - スペースや `/` を含むラベルは計算用に `_` に置換（例 `CBN-1_esophagus_and_lower_lip_neurons`）。表示名は celltype_map.tsv の `label` 列
+    - SCDC はバルク2検体以上が必須なので、検体ごとの個別実行はできない（5検体まとめて推定）
+    - 実行: `./run_neuron_merge.sh`（nohup で夜間実行、再実行すれば続きから）。最後に rule `collect`（`output/deconvolution_all.csv`）と rule `neuron_merge_report`（`src/neuron_merge_report.py` + `src/neuron_merge_report_template.html` → `report/neuron_merge_72h.html`）まで自動で走る。考察は `report/neuron_merge_findings.html` に手書きし、`python3 src/neuron_merge_report.py` を再実行すると差し込まれる
   - 神経のみの参照 `neurons_n` は、胚全体のバルクに対して不適切（Query は胚全体）なので削除した。元データ `data/ref/seurat_annotated_neurons_n.RData` は細胞数確認用に残している
   - Snakefile の params を変えると既存結果が再計算されるので、`--rerun-triggers mtime` を付けて実行する（run_all.sh には設定済み）
 - `src/bulk.R`: サンプル数・名前を featureCounts のカラム名から自動取得するよう汎用化（全サンプルで非ゼロの遺伝子のみ使用）
@@ -45,6 +50,18 @@
 - **採用: `integrated_n_min1`**（2026-12-04 ユーザー判断）。共同研究者向けには min1 の結果だけを見せ、96h/DAPT 補完は「うまくいかなかった」と一言添える方針。共有用 zip: `plot/hpbase/urchin72h_deconvolution_20261204.zip`（レポート HTML ＋比率の xlsx）
 - 共同研究者は in situ で背腹摂動胚の遺伝子発現を見ており、デコンボ結果と比較したい意向。in situ の遺伝子リストがあればバルク CPM の表を追加すると比較しやすい（未着手）
 - ../urchin-workflow4（48h）でも integrated_n 系 1〜3 参照での追加解析を予定（プロンプトはユーザーに渡し済み）。ただし参照は72h細胞なので段階がずれる
+
+## 神経サブタイプ統合（ver1〜3）の結果（2026-12-07）
+
+- 6参照 × raw/trim × 3手法 = 36件を実行し、全件成功（`deconv_merge.log`、約1時間10分）。レポート `report/neuron_merge_72h.html`（考察は `report/neuron_merge_findings.html`）
+- 推奨は **ver2（7分類、非神経は統合しない）**。ver1 とは3クラスにそろえるとほぼ同値
+- `_mergeNonNeurons` は破綻（SCDC で神経100%、BayesPrism 63〜75%）。解釈対象外
+- ver3 は CBN-1 系をまとめすぎて DWLS/SCDC で 0% になり、増減が消える
+- 分類を減らしても手法間のばらつき（神経全体で約36ポイント）は減らない
+- CBN-2 は BayesPrism/SCDC で 13〜51%、反口側外胚葉と強く逆相関（Uncharacterized-1/2 の問題を持ち越し）
+- 一致した傾向: CBN-1 系と Esophagus_neurons が BMP-MO・Lefty-MO で増え、BMP-RNA で減る（DWLS と SCDC、BayesPrism は小さい）
+- 対照 gly の期待値（参照中の細胞割合）との比較では DWLS が最も近い（神経全体 期待4.9% に対し DWLS 2.4%、BayesPrism 32.6%、SCDC 27.5%）。レポートの「対照での期待値との比較」節
+- Anterior_serotonergic_neurons（参照9細胞）が対照で0%になる問題は未解決（ver1 でも gly は全手法0%）。マーカー（TPH 等）の CPM 比較が代替案
 
 ## 出力
 

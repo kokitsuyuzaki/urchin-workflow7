@@ -32,13 +32,28 @@ REF_MINCELLS = {'integrated': 10, 'integrated_n': 3,
 REF_EXTRA = {'integrated': 'none', 'integrated_n': 'none',
     'integrated_n_min1': 'none', 'integrated_n_96h': 'cont-96h',
     'integrated_n_dapt': 'DAPT-72h'}
-REFS = list(REF_INPUT.keys())
-# Original references: trim/raw x 4 methods; new ones: trim x 3 methods
-# (raw ~ trim, MOMF unreliable)
+# Relabeled references (collaborator's mapping, data/celltype_merge.xlsx ->
+# "261207 celltype修正版.xlsx"): integrated_n_min1 with neuron subtypes merged
+# into 10 / 7 / 3 types; *_mergeNonNeurons also merges all non-neuronal cells
+# into "non-neurons". Value: (version, merge non-neurons, expected #neuron types)
+RELABEL_BASE = 'integrated_n_min1'
+RELABEL = {}
+for v, n in [(1, 10), (2, 7), (3, 3)]:
+    RELABEL[f'{RELABEL_BASE}_ver{v}'] = (v, 'FALSE', n)
+    RELABEL[f'{RELABEL_BASE}_ver{v}_mergeNonNeurons'] = (v, 'TRUE', n)
+
+BASE_REFS = list(REF_INPUT.keys())
+REFS = BASE_REFS + list(RELABEL.keys())
+# Original references: trim/raw x 4 methods; integrated_n variants: trim x 3
+# methods (raw ~ trim, MOMF unreliable); integrated_n_min1 and the relabeled
+# references: trim/raw x 3 methods
+NEURON_METHODS = ['dwls', 'bayesprism', 'scdc']
 TARGETS = [(r, t, m) for r in ['integrated', 'integrated_n']
     for t in TYPES for m in OMNIDECONV_METHODS] + \
-    [(r, 'trim', m) for r in ['integrated_n_min1', 'integrated_n_96h', 'integrated_n_dapt']
-    for m in ['dwls', 'bayesprism', 'scdc']]
+    [(r, 'trim', m) for r in ['integrated_n_96h', 'integrated_n_dapt']
+    for m in NEURON_METHODS] + \
+    [(r, t, m) for r in [RELABEL_BASE] + list(RELABEL.keys())
+    for t in TYPES for m in NEURON_METHODS]
 
 wildcard_constraints:
     ref='|'.join(REFS),
@@ -48,9 +63,12 @@ rule all:
     input:
         ['plot/{db1}/{ref}/{type}/{method}_{level}.html'.format(
             db1=d, ref=r, type=t, method=m, level=l)
-            for d in DBS1 for (r, t, m) in TARGETS for l in ['celltype', 'cluster']]
+            for d in DBS1 for (r, t, m) in TARGETS for l in ['celltype', 'cluster']],
+        'report/neuron_merge_72h.html'
 
 rule reference:
+    wildcard_constraints:
+        ref='|'.join(BASE_REFS)
     input:
         lambda wc: REF_INPUT[wc.ref]
     output:
@@ -69,6 +87,30 @@ rule reference:
         'logs/reference_{ref}.log'
     shell:
         'src/reference.sh {input} {output} cont-72h {params.mincells} {params.extra} {params.celltypes} >& {log}'
+
+rule relabel:
+    wildcard_constraints:
+        ref='|'.join(RELABEL.keys())
+    input:
+        'data/ref/' + RELABEL_BASE + '/seurat_annotated.RData',
+        'data/celltype_merge.xlsx'
+    output:
+        'data/ref/{ref}/seurat_annotated.RData',
+        'data/ref/{ref}/celltype_map.tsv'
+    params:
+        version=lambda wc: RELABEL[wc.ref][0],
+        merge=lambda wc: RELABEL[wc.ref][1],
+        nneuron=lambda wc: RELABEL[wc.ref][2]
+    resources:
+        mem_mb=1000000
+    container:
+        'docker://koki/omnideconv:20250110'
+    benchmark:
+        'benchmarks/relabel_{ref}.txt'
+    log:
+        'logs/relabel_{ref}.log'
+    shell:
+        'src/relabel.sh {input} {output} {params.version} {params.merge} {params.nneuron} >& {log}'
 
 rule bulk:
     input:
@@ -153,3 +195,28 @@ rule report_cluster:
     shell:
         'src/report.sh {input} {output} {wildcards.method} >& {log}'
 
+
+rule collect:
+    input:
+        ['output/{db1}/{ref}/{type}/{method}_{level}.RData'.format(
+            db1=d, ref=r, type=t, method=m, level=l)
+            for d in DBS1 for (r, t, m) in TARGETS for l in ['celltype', 'cluster']]
+    output:
+        'output/deconvolution_all.csv'
+    container:
+        'docker://koki/omnideconv:20250110'
+    log:
+        'logs/collect.log'
+    shell:
+        'Rscript src/collect.R >& {log}'
+
+rule neuron_merge_report:
+    input:
+        'output/deconvolution_all.csv',
+        expand('data/ref/{ref}/celltype_map.tsv', ref=RELABEL.keys())
+    output:
+        'report/neuron_merge_72h.html'
+    log:
+        'logs/neuron_merge_report.log'
+    shell:
+        'python3 src/neuron_merge_report.py {output} >& {log}'

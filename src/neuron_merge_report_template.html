@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>神経サブタイプ統合デコンボリューション</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,600&family=Noto+Sans+JP:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE analysis report for the lab: comparison of reference labelings
+   IDEA a lab notebook plate: controls on top, tables and stacked bars beneath
+   PICTURE stacked composition bars + heat tables of neuron classes
+   COLOUR white, ink, carmine/prussian/ochre for ectoderm, teal/violet/green for neuron classes
+   TYPE Literata 600 headings + Noto Sans JP text
+   LAYOUT sections in bands; each with its own selectors */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--mute:light-dark(#5b6170,#9aa1b0);--rule:light-dark(#dcdfe6,#2a2f3a);--panel:light-dark(#f6f7f9,#161a22);--oral:light-dark(#c1121f,#ff5a5f);--abo:light-dark(#0b4f8a,#5aa8f0);--cb:light-dark(#d08c00,#f0b429);--n1:light-dark(#0f8b8d,#3cc6c8);--n2:light-dark(#6a3fb5,#a985f0);--n3:light-dark(#2e7d32,#6cc070);--o1:light-dark(#c9ced8,#3a404c);--o2:light-dark(#aeb4c0,#4a515f);--o3:light-dark(#e3e6ec,#2c313b);--up:light-dark(#c1121f,#ff5a5f);--dn:light-dark(#0b4f8a,#5aa8f0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP",system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding:clamp(24px,3.5vw,48px) max(5vw,16px)}.alt{background:var(--panel)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:600 clamp(28px,4vw,44px)/1.12 Literata,"Noto Sans JP",serif;margin:0 0 12px;text-wrap:balance}
+h2{font:600 24px/1.3 Literata,"Noto Sans JP",serif;margin:0 0 8px}
+.lede{max-width:72ch;margin:0 0 10px}.meta,.cap{color:var(--mute);font-size:14px}
+.cap{margin:8px 0 0}
+.tg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.tg span{font-size:13px;color:var(--mute);align-self:center;min-width:4.5em}
+.tg button{font:inherit;font-size:13px;padding:5px 10px;min-height:32px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:3px;cursor:pointer}
+.tg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tg button:focus-visible{outline:2px solid var(--abo);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px;margin-top:8px}
+th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td.l{text-align:left;white-space:normal}
+thead th{font-weight:600;border-bottom:1.5px solid var(--ink);vertical-align:bottom}
+.row{display:grid;grid-template-columns:8em minmax(0,1fr);gap:12px;align-items:center;margin-bottom:10px}
+.row .nm{font-weight:600;font-size:14px}
+.bar{display:flex;height:34px;border-radius:3px;overflow:hidden;background:var(--o3)}
+.seg{height:100%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;border-right:1px solid var(--bg)}
+.seg.lt{color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;margin:8px 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px 20px;margin-top:16px}
+.fg b{display:block;font:600 26px/1.1 Literata,serif}.fg span{font-size:13px;color:var(--mute)}
+.up{color:var(--up);font-weight:700}.dn{color:var(--dn);font-weight:700}.eq{color:var(--mute)}
+.ok{background:color-mix(in srgb,var(--n3) 18%,transparent)}
+.find p{max-width:80ch}.find h3{font:600 17px/1.3 Literata,"Noto Sans JP",serif;margin:18px 0 4px}
+nav.scroll{display:flex;gap:14px;font-size:14px;white-space:nowrap;padding-bottom:4px}
+nav a{color:var(--abo)}
+code{font-size:13px;overflow-wrap:anywhere}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.row{grid-template-columns:5.5em minmax(0,1fr)}table{font-size:13px}th,td{padding:5px 4px}}
+</style></head><body>
+
+<section class="band"><div class="wrap">
+  <h1>神経サブタイプを統合した参照でのデコンボリューション（72h DV摂動胚）</h1>
+  <p class="lede">共同研究者の対応表（261207 celltype修正版.xlsx）で、参照scRNA-seq（対照72h胚、細胞数による除外なし）の神経15サブタイプを10・7・3分類に統合しました。非神経細胞の分類をそのまま残した参照と、「non-neurons」1つに統合した参照を作り、計6通りでデコンボリューションをやり直しました。各条件n=1のため、統計的な有意差や推定精度の改善は判断できません。手法間の一致や生物学的な妥当性は、真の精度とは別物として読んでください。</p>
+  <p class="meta">urchin-workflow7 · 参照は計 <span id="ntot"></span> 細胞（うち神経 <span id="nfrac"></span>）· 手法 DWLS / BayesPrism / SCDC · raw / trim</p>
+  <nav class="scroll" aria-label="セクション">
+    <a href="#refs">参照の細胞数</a><a href="#comp">組成</a><a href="#neu">神経サブタイプ</a><a href="#common">共通粒度での比較</a><a href="#agree">手法の一致</a><a href="#stab">安定性</a><a href="#rawtrim">raw/trim</a><a href="#cbn2">CBN-2</a><a href="#ctrl">対照の期待値</a><a href="#find">考察</a><a href="#proc">処理内容</a>
+  </nav>
+</div></section>
+
+<section class="band alt" id="refs"><div class="wrap">
+  <h2>各参照の細胞型と細胞数</h2>
+  <p class="lede">細胞と発現行列は7参照すべてで同じで、細胞型ラベルだけが違います。</p>
+  <div class="scroll"><table id="refsum"></table></div>
+  <div class="tg" id="t_refs"></div>
+  <div class="scroll"><table id="reftab"></table></div>
+</div></section>
+
+<section class="band" id="comp"><div class="wrap">
+  <h2>各検体の細胞型組成</h2>
+  <div class="tg" id="c_ref"></div><div class="tg" id="c_m"></div><div class="tg" id="c_t"></div>
+  <div class="legend" id="c_leg"></div>
+  <div id="c_bars"></div>
+  <p class="cap">ラベルは5%以上の区画だけに表示しています。カーソルを重ねると細胞型名と値が出ます。神経は、ver3の3分類ごとの色で塗っています。</p>
+</div></section>
+
+<section class="band alt" id="neu"><div class="wrap">
+  <h2>神経サブタイプごとの推定比率</h2>
+  <div class="tg" id="n_ref"></div><div class="tg" id="n_m"></div><div class="tg" id="n_t"></div><div class="tg" id="n_u"></div>
+  <div class="scroll"><table id="n_tab"></table></div>
+  <p class="cap" id="n_cap"></p>
+</div></section>
+
+<section class="band" id="common"><div class="wrap">
+  <h2>共通の粒度（ver3の3分類＋神経全体）での比較</h2>
+  <p class="lede">細かい分類の推定値を、ver3の3分類に足し合わせて比べています。「神経全体」の行には、神経を1細胞型として扱った従来の参照（integrated）の値も参考として載せています。</p>
+  <div class="tg" id="g_c"></div><div class="tg" id="g_m"></div><div class="tg" id="g_t"></div><div class="tg" id="g_u"></div>
+  <div class="scroll"><table id="g_tab"></table></div>
+  <p class="cap">胚全体に対する%です。「神経内の%」を選ぶと、神経全体を100%として割り直した値になります。</p>
+</div></section>
+
+<section class="band alt" id="agree"><div class="wrap">
+  <h2>対照（gly）と比べた増減の向き：手法間で一致するか</h2>
+  <p class="lede">各セルの3つの記号は、左から DWLS、BayesPrism、SCDC です。↑は対照の1.5倍以上かつ0.2ポイント以上の増加、↓は同じ基準の減少、→はそれ以外を表します。3手法の向きが一致したセルを緑で示しています。</p>
+  <div class="tg" id="a_ref"></div><div class="tg" id="a_t"></div>
+  <div class="scroll"><table id="a_tab"></table></div>
+</div></section>
+
+<section class="band" id="stab"><div class="wrap">
+  <h2>推定の安定性：手法間の幅</h2>
+  <p class="lede">3手法の推定値の幅（最大−最小）を5検体で平均した値です（胚全体に対するポイント）。小さいほど手法間でばらつきが少ないことを示します。ただし、ばらつきが少ないことと推定が正確であることは別です。</p>
+  <div class="tg" id="s_t"></div>
+  <div class="scroll"><table id="s_tab"></table></div>
+</div></section>
+
+<section class="band alt" id="rawtrim"><div class="wrap">
+  <h2>raw と trim の比較</h2>
+  <p class="lede">同じ参照・手法で、リードのトリミングあり（trim）となし（raw）の推定値を比べています。全細胞型×5検体の相関、神経の型だけの相関、神経全体の比率の最大差を示します。</p>
+  <div class="scroll"><table id="rt_tab"></table></div>
+</div></section>
+
+<section class="band" id="cbn2"><div class="wrap">
+  <h2>CBN-2 が外胚葉のシグナルを拾っていないか</h2>
+  <p class="lede">CBN-2（Ciliary_band_neurons と Uncharacterized-1/2 をまとめたもの）の推定比率と、外胚葉の推定比率との相関（5検体）を示します。外胚葉の値は、同じ手法・同じ前処理の15分類参照から取っています。参照中の神経の割合は <span id="nfrac2"></span> です。これを大きく超える値は過大推定の疑いがあります。</p>
+  <div class="tg" id="b_t"></div>
+  <div class="scroll"><table id="b_tab"></table></div>
+</div></section>
+
+<section class="band alt" id="ctrl"><div class="wrap">
+  <h2>対照（gly）での期待値との比較</h2>
+  <p class="lede">参照の scRNA-seq は対照72h胚（cont-72h）の細胞なので、各細胞型が参照に占める割合を、対照 gly の推定値の目安（期待値）とみなせます。ただし scRNA-seq の細胞割合には、分散・捕捉のしやすさや細胞あたりの mRNA 量による偏りがあり、gly（グリセロール注入）と cont-72h も完全に同じ条件とは限りません。正解ではなく目安として見てください。期待値の3倍超を<span class="up">赤</span>、1/3未満を<span class="dn">青</span>で示します（期待値0.1%以上の型のみ）。最下行の「ずれ」は、全細胞型の |推定 − 期待値| の合計の半分（0〜100%、小さいほど期待値に近い）です。</p>
+  <div class="tg" id="x_ref"></div>
+  <div class="tg" id="x_t"></div>
+  <div class="scroll"><table id="x_tab"></table></div>
+</div></section>
+
+<section class="band alt find" id="find"><div class="wrap">
+  <h2>考察</h2>
+  <!--__FINDINGS__-->
+</div></section>
+
+<section class="band" id="proc"><div class="wrap">
+  <h2>処理内容</h2>
+  <ul>
+    <li>ベースの参照は <code>integrated_n_min1</code> です。urchin-workflow3n の統合オブジェクトから対照72h胚の細胞を抽出し、細胞数による除外はしていません。この参照の細胞型ラベルだけを対応表で書き換えて、新しい参照を作りました（<code>src/relabel.R</code>）。細胞数と発現行列が変わっていないことは、実行時に確認しています。</li>
+    <li>対応表の最終行（分類数の説明）は除外しました。Uncharacterized-1/2 はすべての版で CBN-2 です。小文字の uncharacterized は非神経として扱っています。</li>
+    <li>スペースや「/」を含むラベルは、計算用に「_」に置き換えています（例：<code>CBN-1_esophagus_and_lower_lip_neurons</code>）。対応は <code>data/ref/{参照名}/celltype_map.tsv</code> にあります。</li>
+    <li>バルク側の処理（遺伝子の絞り込み、名前の変換）と、手法の実行方法は既存の解析と同じです。5検体はまとめて1回で推定しています（SCDCは2検体以上が必要なため）。</li>
+    <li>失敗した組み合わせ：__MISSING__</li>
+  </ul>
+</div></section>
+
+<script>
+{
+const D=/*__DATA__*/null;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct=v=>(v*100).toFixed(1);
+const RS={};D.refs.forEach(r=>RS[r]=D.rname[r]);
+const MS=D.mname,TS={trim:"trim",raw:"raw"},US={emb:"胚全体に対する%",neu:"神経内の%"};
+const st={c_ref:D.refs[0],c_m:"dwls",c_t:"trim",n_ref:D.refs[3],n_m:"dwls",n_t:"trim",n_u:"emb",g_c:"神経全体",g_m:"dwls",g_t:"trim",g_u:"emb",a_ref:D.refs[0],a_t:"trim",s_t:"trim",b_t:"trim",x_ref:D.refs[2],x_t:"trim",t_refs:D.refs[1]};
+function tg(id,label,obj,draw){const el=document.getElementById(id);
+  el.innerHTML=`<span>${esc(label)}</span>`+Object.keys(obj).map(k=>`<button type="button" data-k="${esc(k)}" aria-pressed="${k===st[id]}">${esc(obj[k])}</button>`).join("");
+  el.onclick=e=>{const b=e.target.closest("button");if(b){st[id]=b.dataset.k;tg(id,label,obj,draw);draw()}}}
+const info=r=>D.info[r];
+const lab=(r,k)=>{const x=info(r).find(e=>e.k===k);return x?x.label:k};
+const isN=(r,k)=>{const x=info(r).find(e=>e.k===k);return x?x.neuron:false};
+const c3=(r,k)=>{const x=info(r).find(e=>e.k===k);return x?x.c3:null};
+document.getElementById("ntot").textContent=D.ref_total.toLocaleString();
+document.getElementById("nfrac").textContent=pct(D.ref_neuron_frac)+"%";
+document.getElementById("nfrac2").textContent=pct(D.ref_neuron_frac)+"%";
+
+/* reference summary */
+document.getElementById("refsum").innerHTML=`<thead><tr><th>参照</th><th>神経の型</th><th>非神経の型</th><th>総細胞数</th><th>最少細胞数の神経の型</th></tr></thead><tbody>`+
+  D.refs.map(r=>{const I=info(r),n=I.filter(e=>e.neuron),o=I.filter(e=>!e.neuron),mn=n.reduce((a,e)=>e.n<a.n?e:a,n[0]);
+  return `<tr><td>${esc(RS[r])}</td><td>${n.length}</td><td>${o.length}</td><td>${I.reduce((a,e)=>a+e.n,0).toLocaleString()}</td><td>${esc(mn.label)}（${mn.n}）</td></tr>`}).join("")+"</tbody>";
+function drawRefs(){const I=info(st.t_refs);
+  document.getElementById("reftab").innerHTML=`<thead><tr><th>細胞型</th><th>区分</th><th>細胞数</th><th>元の細胞型</th></tr></thead><tbody>`+
+  I.map(e=>`<tr><td>${esc(e.label)}</td><td>${e.neuron?"神経":"非神経"}</td><td>${e.n}</td><td class="l">${e.orig.length>1||e.orig[0]!==e.label?esc(e.orig.join(", ")):""}</td></tr>`).join("")+"</tbody>"}
+tg("t_refs","参照",Object.fromEntries(D.refs.slice(1).map(r=>[r,RS[r]])),drawRefs);drawRefs();
+
+/* composition */
+const KEY={Oral_ectoderm:"var(--oral)",Aboral_ectoderm:"var(--abo)",Ciliary_band:"var(--cb)"};
+const NC={"Animal plate neurons":"var(--n2)","CBN-1 / esophagus and lower_lip_neurons":"var(--n3)","CBN-2":"var(--n1)"};
+function drawComp(){const key=`${st.c_ref}|${st.c_t}|${st.c_m}`,C=D.comp[key],el=document.getElementById("c_bars");
+  if(!C){el.innerHTML=`<p class="cap">この組み合わせの結果はありません。</p>`;return}
+  const ks=Object.keys(C).sort((a,b)=>{const na=isN(st.c_ref,a),nb=isN(st.c_ref,b);if(na!==nb)return na?-1:1;
+    if(na)return(c3(st.c_ref,a)||"").localeCompare(c3(st.c_ref,b)||"")||a.localeCompare(b);
+    const ka=KEY[a]?0:1,kb=KEY[b]?0:1;return ka-kb||a.localeCompare(b)});
+  el.innerHTML=D.S.map((s,j)=>{let gi=0;return `<div class="row"><div class="nm">${esc(s)}</div><div class="bar">`+ks.map(k=>{const v=C[k][j];if(v<0.001)return"";
+    const n=isN(st.c_ref,k),col=n?NC[c3(st.c_ref,k)]:(KEY[k]||["var(--o1)","var(--o2)"][(gi++)%2]),light=!n&&!KEY[k];
+    const L=lab(st.c_ref,k);return `<div class="seg${light?" lt":""}" style="width:${(v*100).toFixed(2)}%;background:${col}" title="${esc(L+" "+pct(v)+"%")}">${v>=0.05?esc(pct(v).replace(/\.\d/,"")+"%"):""}</div>`}).join("")+`</div></div>`}).join("")}
+document.getElementById("c_leg").innerHTML=Object.entries(NC).map(([k,c])=>`<span><i style="background:${c}"></i>${esc(k)}</span>`).join("")+
+  `<span><i style="background:var(--oral)"></i>口側外胚葉</span><span><i style="background:var(--abo)"></i>反口側外胚葉</span><span><i style="background:var(--cb)"></i>繊毛帯</span><span><i style="background:var(--o1)"></i>その他の非神経</span>`;
+tg("c_ref","参照",RS,drawComp);tg("c_m","手法",MS,drawComp);tg("c_t","前処理",TS,drawComp);drawComp();
+
+/* neuron subtype table */
+function heat(x,max){return `background:color-mix(in srgb,var(--n1) ${Math.min(55,Math.round(x/max*55))}%,transparent)`}
+function arrow(x,g){if(x>g*1.5&&x-g>0.002)return'<span class="up">↑</span>';if(x<g/1.5&&g-x>0.002)return'<span class="dn">↓</span>';return""}
+function drawNeu(){const key=`${st.n_ref}|${st.n_t}|${st.n_m}`,C=D.comp[key],el=document.getElementById("n_tab");
+  if(!C){el.innerHTML="";document.getElementById("n_cap").textContent="この組み合わせの結果はありません。";return}
+  const I=info(st.n_ref).filter(e=>e.neuron),tot=D.S.map((s,j)=>I.reduce((a,e)=>a+(C[e.k]?C[e.k][j]:0),0));
+  const val=(e,j)=>{const v=C[e.k]?C[e.k][j]:0;return st.n_u==="neu"?(tot[j]>0?v/tot[j]:0):v};
+  const mx=Math.max(1e-9,...I.flatMap(e=>D.S.map((s,j)=>val(e,j))));
+  el.innerHTML=`<thead><tr><th>細胞型</th><th>参照<br>細胞数</th>${D.S.map(s=>`<th>${esc(s)}</th>`).join("")}</tr></thead><tbody>`+
+    I.map(e=>`<tr><td>${esc(e.label)}</td><td>${e.n}</td>`+D.S.map((s,j)=>{const x=val(e,j);return `<td style="${heat(x,mx)}">${pct(x)}${j?arrow(x,val(e,0)):""}</td>`}).join("")+`</tr>`).join("")+
+    `<tr><td><b>${esc("神経全体（胚全体に対する%）")}</b></td><td>${I.reduce((a,e)=>a+e.n,0)}</td>${tot.map((v,j)=>`<td><b>${pct(v)}</b>${j?arrow(v,tot[0]):""}</td>`).join("")}</tr></tbody>`;
+  document.getElementById("n_cap").textContent=(st.n_u==="neu"?"神経全体を100%として割り直した値です。神経全体の推定値が小さい検体では、大きく振れます。":"胚全体に対する%です。")+"↑↓は対照（gly）と比べた増減です（1.5倍以上かつ0.2ポイント以上の差）。"}
+tg("n_ref","参照",RS,drawNeu);tg("n_m","手法",MS,drawNeu);tg("n_t","前処理",TS,drawNeu);tg("n_u","単位",US,drawNeu);drawNeu();
+
+/* common granularity */
+function drawCommon(){const c=st.g_c,rows=[];
+  D.refs.forEach(r=>{const cm=D.common[`${r}|${st.g_t}|${st.g_m}`];if(!cm)return;
+    let v=cm[c];if(st.g_u==="neu"&&c!=="神経全体")v=v.map((x,j)=>cm["神経全体"][j]>0?x/cm["神経全体"][j]:0);rows.push([RS[r],v])});
+  if(c==="神経全体"){const v=D.integ[`${st.g_t}|${st.g_m}`];if(v)rows.push(["参考：integrated（神経1型）",v])}
+  const mx=Math.max(1e-9,...rows.flatMap(r=>r[1]));
+  document.getElementById("g_tab").innerHTML=`<thead><tr><th>参照</th>${D.S.map(s=>`<th>${esc(s)}</th>`).join("")}</tr></thead><tbody>`+
+    rows.map(([n,v])=>`<tr><td>${esc(n)}</td>${v.map((x,j)=>`<td style="${heat(x,mx)}">${pct(x)}${j?arrow(x,v[0]):""}</td>`).join("")}</tr>`).join("")+"</tbody>"}
+tg("g_c","分類",Object.fromEntries(D.c3.map(c=>[c,c])),drawCommon);tg("g_m","手法",MS,drawCommon);tg("g_t","前処理",TS,drawCommon);tg("g_u","単位",US,drawCommon);drawCommon();
+
+/* method agreement */
+function drawAgree(){const A=D.agree[`${st.a_ref}|${st.a_t}`],sym=d=>d==null?"·":d>0?'<span class="up">↑</span>':d<0?'<span class="dn">↓</span>':'<span class="eq">→</span>';
+  document.getElementById("a_tab").innerHTML=`<thead><tr><th>分類</th>${D.S.slice(1).map(s=>`<th>${esc(s)}</th>`).join("")}<th>一致数</th></tr></thead><tbody>`+
+    D.c3.map(c=>{let n=0;const cells=A[c].map(ds=>{const ok=ds.every(x=>x!=null&&x===ds[0]);if(ok)n++;return `<td class="${ok?"ok":""}">${ds.map(sym).join(" ")}</td>`}).join("");
+    return `<tr><td>${esc(c)}</td>${cells}<td>${n}/4</td></tr>`}).join("")+"</tbody>"}
+tg("a_ref","参照",RS,drawAgree);tg("a_t","前処理",TS,drawAgree);drawAgree();
+
+/* stability */
+function drawStab(){document.getElementById("s_tab").innerHTML=`<thead><tr><th>参照</th>${D.c3.map(c=>`<th>${esc(c.replace(" / esophagus and lower_lip_neurons","/食道/下唇"))}</th>`).join("")}</tr></thead><tbody>`+
+  D.refs.map(r=>{const s=D.spread[`${r}|${st.s_t}`];return `<tr><td>${esc(RS[r])}</td>${D.c3.map(c=>`<td>${s&&s[c]!=null?pct(s[c]):"—"}</td>`).join("")}</tr>`}).join("")+"</tbody>"}
+tg("s_t","前処理",TS,drawStab);drawStab();
+
+/* raw vs trim */
+document.getElementById("rt_tab").innerHTML=`<thead><tr><th>参照</th>${D.methods.map(m=>`<th>${MS[m]}<br>r（全体）</th><th>r（神経）</th><th>神経全体の<br>最大差</th>`).join("")}</tr></thead><tbody>`+
+  D.refs.map(r=>`<tr><td>${esc(RS[r])}</td>`+D.methods.map(m=>{const x=D.rawtrim[`${r}|${m}`];return x?`<td>${x.r_all.toFixed(3)}</td><td>${x.r_neuron==null?"—":x.r_neuron.toFixed(3)}</td><td>${pct(x.maxdiff_total)}</td>`:"<td>—</td><td>—</td><td>—</td>"}).join("")+`</tr>`).join("")+"</tbody>";
+
+/* CBN-2 */
+function drawCbn(){const rows=[];D.refs.forEach(r=>D.methods.forEach(m=>{const x=D.cbn[`${r}|${st.b_t}|${m}`];if(x)rows.push([r,m,x])}));
+  const f=v=>v==null?"—":(v>0?"+":"")+v.toFixed(2);
+  document.getElementById("b_tab").innerHTML=`<thead><tr><th>参照</th><th>手法</th>${D.S.map(s=>`<th>${esc(s)}</th>`).join("")}<th>r 口側</th><th>r 反口側</th><th>r 繊毛帯</th></tr></thead><tbody>`+
+    rows.map(([r,m,x])=>`<tr><td>${esc(RS[r])}</td><td>${MS[m]}</td>${x.cbn2.map(v=>`<td style="${v>D.ref_neuron_frac?"color:var(--up);font-weight:600":""}">${pct(v)}</td>`).join("")}<td>${f(x.Oral_ectoderm)}</td><td>${f(x.Aboral_ectoderm)}</td><td>${f(x.Ciliary_band)}</td></tr>`).join("")+"</tbody>"}
+tg("b_t","前処理",TS,drawCbn);drawCbn();
+
+/* control vs expected (reference cell fractions) */
+function drawCtrl(){const r=st.x_ref,I=info(r),tot=I.reduce((a,e)=>a+e.n,0);
+  const est=m=>{const c=D.comp[`${r}|${st.x_t}|${m}`];return c?(k=>c[k]?c[k][0]:0):null};
+  const E=D.methods.map(est);
+  const cell=(v,x)=>{if(v==null)return "<td>—</td>";const cls=x>=0.001&&v>3*x?"up":x>=0.001&&v<x/3?"dn":"";return `<td class="${cls}">${pct(v)}</td>`};
+  const row=(name,x,vals,b)=>`<tr${b?' style="font-weight:600"':""}><td>${esc(name)}</td><td>${(x*100).toFixed(2)}</td>${vals.map(v=>cell(v,x)).join("")}</tr>`;
+  const ord=[...I.filter(e=>e.neuron),...I.filter(e=>!e.neuron)];
+  let h="";ord.forEach((e,i)=>{if(i===I.filter(e=>e.neuron).length){const nn=I.filter(e=>e.neuron);h+=row("神経全体",nn.reduce((a,e)=>a+e.n,0)/tot,E.map(f=>f?nn.reduce((a,e)=>a+f(e.k),0):null),true)}
+    h+=row(e.label+(e.neuron?"":"（非神経）"),e.n/tot,E.map(f=>f?f(e.k):null),false)});
+  const tv=E.map(f=>f?I.reduce((a,e)=>a+Math.abs(f(e.k)-e.n/tot),0)/2:null);
+  h+=`<tr style="font-weight:600"><td>ずれ（期待値との差）</td><td>—</td>${tv.map(v=>`<td>${v==null?"—":pct(v)}</td>`).join("")}</tr>`;
+  document.getElementById("x_tab").innerHTML=`<thead><tr><th>細胞型</th><th>参照（期待値, %）</th>${D.methods.map(m=>`<th>${MS[m]}（gly, %）</th>`).join("")}</tr></thead><tbody>${h}</tbody>`}
+tg("x_ref","参照",RS,drawCtrl);tg("x_t","前処理",TS,drawCtrl);drawCtrl();
+}
+</script>
+</body></html>
