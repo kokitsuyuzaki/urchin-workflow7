@@ -63,6 +63,17 @@
 - 対照 gly の期待値（参照中の細胞割合）との比較では DWLS が最も近い（神経全体 期待4.9% に対し DWLS 2.4%、BayesPrism 32.6%、SCDC 27.5%）。レポートの「対照での期待値との比較」節
 - Anterior_serotonergic_neurons（参照9細胞）が対照で0%になる問題は未解決（ver1 でも gly は全手法0%）。マーカー（TPH 等）の CPM 比較が代替案
 
+## 階層的デコンボリューション（2026-12-10）
+
+- `workflow/hdeconvolution.smk`（`./run_hdeconvolution.sh`）。コンテナ `docker://koki/hierarchical-deconv:20261208`（R 4.6.2: HiDecon 0.3.2, MuSiC 1.0.0, ADAPTS 1.0.22 / Python 3.14: hide-deconv 0.4.5 in /opt/hide-venv、Seurat なし）。イメージは再構築しない
+- 参照は integrated_n_min1 を rule `hdecon_export`（omnideconv コンテナ、`src/hdecon_export.R`）で疎行列 `data/hdecon/ref/`（counts.mtx, genes.tsv, cells.tsv）に書き出して使う。Level1 = 非神経16＋Neurons（17、予測表と同名）、Level2 = 非神経16＋神経15サブタイプ
+- 手法: HiDecon（`src/hidecon.R`）、HIDE-deconv（`src/hdecon_hide.py`、細胞数割合と RNA割合 `*_rna.tsv` の両方）、ADAPTS（`src/adapts.R`、learned/specified tree × DCQ/nnls）。MuSiC は参照が1サンプル（cont-72h）のみで実行不可（music_basis が2サンプル以上を要求）。個体情報は捏造しない
+- 出力 `output/hpbase/hdecon/{type}/{method}/`（level1, level2, neuron_conditional, params, versions）、比較 `.../comparison/`（`src/hdecon_compare.py`）、図 `plot/hpbase/hdecon/{type}/fig1〜4`。動作確認の記録は `test/hdeconvolution/README.md`
+- 共同研究者（谷口先生）の予測（gly=1 の相対比、NA と 0 は区別、確認中2型は評価対象外）: `data/hdecon/expected_17.tsv`, `expected_neuron13.tsv`。13分類は15サブタイプのうち13と1対1、Uncharacterized-1/2 は予測なし（統合・除外しない）
+- 結果: HIDE-deconv のみ予測と比較可能（17分類 MAE 0.37、方向一致 0.70、DWLS と同程度。Anterior serotonergic が gly 0.36% と初めて非0）。HiDecon は破綻（外胚葉0%、神経30%）、ADAPTS は5検体が2パターンにしか分かれない。神経13分類はどの手法も弱い。HIDE-deconv は1スレッドで約2時間
+- 遺伝子名: Seurat は feature 名の "_" を "-" に変換するため、既存 omnideconv 結果はバルク遺伝子の約6割（9,261）しか使っていなかった。hdecon 系は bulk 側を変換して使う。既存結果は上書きせず、`workflow/deconvolution_harmonized.smk`（`./run_deconvolution_harmonized.sh`、`src/harmonize_bulk.py`）で integrated_n_min1 × {trim,raw}_harmonized × DWLS/BayesPrism/SCDC（celltype のみ）を別途実行（約16,100遺伝子）
+  - 結果（2026-12-11）: 既存行は不変（collect 後に照合済み）。DWLS は gly の口側外胚葉 4.6→12.7%、神経全体 4.2→5.3%（期待 4.9%）となり、予測との一致が改善（17分類 MAE 0.70→0.37、方向一致はほぼ同じ）。BayesPrism は改善せず（神経 39〜46%）。セロトニン神経は DWLS で gly 0% のまま
+
 ## 出力
 
 - `output/deconvolution_all.csv`: 全結果（ref × type × method × level）。`src/collect.R` を omnideconv コンテナ内で実行して作成（ホストの R では Seurat が読めない）
