@@ -83,3 +83,11 @@
 - `plot/hpbase/{ref}/{type}/{method}_{celltype,cluster}.html`: omnideconv の plotly 図
 - `report/deconvolution_72h.html`: まとめレポート（単体 HTML、共同研究者に渡せる。神経サブタイプ節は参照1〜3・手法・胚全体%/神経内%を切り替え可能）。claude.ai artifact `W6Lm8bz469Vc6mGxvoiU1A` にも公開
 - `report/*.html`（qc, quantification, summary, deconvolution 等）: `workflow/report.sh` による Snakemake レポート。DAG 図は `workflow/dag.sh`
+
+## RareDeconv PoC（2026-12-11）
+
+- `workflow/raredeconv_poc.smk`（`./run_raredeconv_poc.sh`、127 ジョブで約 10 分）。報告書 `docs/raredeconv_poc.md`、中核の関数 `src/raredeconv_functions.R`、単体テスト `test/raredeconv_poc/test_functions.R`（射影、α の両端、FWL、正則化つき回帰、QR で縮約した NNLS の一致を確認）。コンテナは `koki/hierarchical-deconv:20261208`（Matrix・irlba・nnls・quadprog）。図はホストの python3（`src/raredeconv_plot.py`）。`plot/raredeconv_poc/fig4*` は予測を含むので gitignore 対象
+- モデル：M0 NNLS / M1 重み付き / M2 平均 Deflation / M3 部分空間 Deflation（平均 + 細胞型内 PCA の軸）/ M4 Soft / M5 重み付き Soft / R 正則化つき同時回帰。H は RNA fraction
+- Phase 2 は細胞の 3 分割（ref/eval、ref 内で inner_ref/tune）で選択と評価を分離。セロトニン神経は評価用に 3〜6 細胞しかない
+- 結論は **No-Go（再検討）**。同じプラットフォーム上の主要型の変動に対しては、Deflation で RMSE が約半分になる。しかし偽陽性は減らず、遺伝子ごとのプラットフォーム差には逆効果。実データでは再構成誤差が 0.76〜0.90（gly バルクと参照の合計の相関 r = 0.46）で、推定値は解釈できなかった。次の候補は、遺伝子ごとの倍率の同時推定、または gly を基準とした比で推定する方法
+- `src/raredeconv_pseudobulk.R` で、R の `sample(x)` が長さ 1 のとき 1:x から抽出してしまう問題を踏んだ（修正済み）。`pkill -f` は自分のシェルにも当たるので使わない

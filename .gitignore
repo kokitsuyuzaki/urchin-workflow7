@@ -19,3 +19,4 @@ benchmarks
 plot/hpbase
 plot/echinobase
 .conda
+plot/raredeconv_poc/fig4*
