@@ -133,6 +133,9 @@ def relative(d):
 
 SETS = {"17": (exp17, "level1"), "neuron13_embryo": (exp13, "level2"),
         "neuron13_within": (exp13, "within")}
+# direction when gly = 0: add one reference cell's worth (embryo: 1/n cells, within: 1/n neurons)
+# so that gly = 0 and perturbed > 0 can be called "up"; both 0 stays undetermined (NA)
+EPS = {"level1": 1 / len(meta), "level2": 1 / len(meta), "within": 1 / int((meta.level1 == "Neurons").sum())}
 rel_rows = []
 REL = {}
 for setname, (exp, lev) in SETS.items():
@@ -142,11 +145,14 @@ for setname, (exp, lev) in SETS.items():
         REL[(setname, k)] = (r, g)
         for _, e in exp.iterrows():
             for s in S[1:]:
+                v, gv = d.loc[e.ref_label, s], g[e.ref_label]
+                rp = r.loc[e.ref_label, s] if gv > 0 else (np.nan if v == 0 else (v + EPS[lev]) / EPS[lev])
                 rel_rows.append([setname, MNAME[k], e.ref_label, s, e[s], e.status,
-                                 d.loc[e.ref_label, s], g[e.ref_label], r.loc[e.ref_label, s],
-                                 g[e.ref_label] < GLY_SMALL])
+                                 v, gv, r.loc[e.ref_label, s],
+                                 gv < GLY_SMALL, rp])
 rel = pd.DataFrame(rel_rows, columns=["set", "method", "celltype", "sample", "expected", "status",
-                                      "estimate", "estimate_gly", "relative", "gly_below_0.1pct"])
+                                      "estimate", "estimate_gly", "relative", "gly_below_0.1pct",
+                                      "relative_pseudo"])
 rel.to_csv(f"{outdir}/relative.tsv", sep="\t", index=False, na_rep="NA")
 
 
@@ -166,11 +172,14 @@ for setname in SETS:
         st = ev[~ev["gly_below_0.1pct"]]
         mae_st = float(np.mean(np.abs(st.relative - st.expected))) if len(st) else np.nan
         dirok = float(np.mean(direction(ev.expected.values) == direction(ev.relative.values))) if ne else np.nan
+        ep = x[x.relative_pseudo.notna()]
+        dirp = float(np.mean(direction(ep.expected.values) == direction(ep.relative_pseudo.values))) if len(ep) else np.nan
         met.append([setname, MNAME[k], n, ne, ne / n if n else np.nan, mae, mae_st, len(st), rho, dirok,
-                    int(ev["gly_below_0.1pct"].sum())])
+                    int(ev["gly_below_0.1pct"].sum()), len(ep), len(ep) / n if n else np.nan, dirp])
 met = pd.DataFrame(met, columns=["set", "method", "n_pairs", "n_evaluable", "evaluable_rate", "MAE",
                                  "MAE_stable", "n_stable",
-                                 "spearman", "direction_agreement", "n_evaluable_gly_below_0.1pct"])
+                                 "spearman", "direction_agreement", "n_evaluable_gly_below_0.1pct",
+                                 "n_evaluable_dir", "evaluable_rate_dir", "direction_agreement_dir"])
 met.to_csv(f"{outdir}/metrics.tsv", sep="\t", index=False, na_rep="NA", float_format="%.4f")
 print(met.to_string())
 
@@ -214,7 +223,7 @@ def heat(setname, fname, title):
     exp, _ = SETS[setname]
     cols = ["Expected"] + [MNAME[k] for k in show] + (["MuSiC"] if status.get("music") == "not run" else [])
     n = len(cols)
-    fig, axes = plt.subplots(1, n, figsize=(1.25 * n + 1.5, 0.28 * len(exp) + 1.6), sharey=True)
+    fig, axes = plt.subplots(1, n, figsize=(1.6 * n + 1.5, 0.28 * len(exp) + 1.9), sharey=True)
     norm = TwoSlopeNorm(vmin=-CLIP, vcenter=0, vmax=CLIP)
     cm = plt.get_cmap("RdBu_r")
     for ax, c in zip(axes, cols):
@@ -252,7 +261,7 @@ def heat(setname, fname, title):
                                            edgecolor="0.4", lw=0))
         ax.set_xticks(range(len(S)))
         ax.set_xticklabels(SN, rotation=90)
-        ax.set_title(c + ("\n(not run)" if c == "MuSiC" else ""), fontsize=7)
+        ax.set_title(c.replace(" (", "\n(") + ("\n(not run)" if c == "MuSiC" else ""), fontsize=7)
     axes[0].set_yticks(range(len(exp)))
     axes[0].set_yticklabels([f"{c}{' (under review)' if s == 'under_review' else ''}" for c, s in
                              zip(exp.celltype, exp.status)], fontsize=6)
@@ -260,7 +269,7 @@ def heat(setname, fname, title):
     cb = fig.colorbar(sm, ax=axes, fraction=0.02, pad=0.01)
     cb.set_label("log2(relative to gly)")
     fig.suptitle(title + "\n0: dark / NA (gly = 0 or no prediction): grey / hatched: under review / *: gly < 0.1% (unstable)",
-                 fontsize=8)
+                 fontsize=8, y=1.03)
     fig.savefig(f"{figdir}/{fname}", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -311,18 +320,26 @@ for i, setname in enumerate(SETS):
     x = met[met.set == setname].set_index("method").reindex([MNAME[k] for k in show])
     for j, (col, lab) in enumerate([("MAE_stable", "MAE (relative ratio, gly >= 0.1%)"), ("spearman", "Spearman rho"),
                                     ("direction_agreement", f"direction agreement (up >= {UP}, down <= {DOWN:.2f})"),
-                                    ("evaluable_rate", "evaluable rate (gly > 0)")]):
+                                    ("evaluable_rate", "evaluable rate")]):
         ax = axes[i, j]
-        ax.bar(range(len(x)), x[col].values, color=cmap20[0])
+        dcol = {"direction_agreement": "direction_agreement_dir", "evaluable_rate": "evaluable_rate_dir"}.get(col)
+        bars = [(col, cmap20[0], "gly > 0 only")] + ([(dcol, "0.6", "+1 reference cell when gly = 0")] if dcol else [])
+        w = 0.8 / len(bars)
+        for b, (cc, colr, lb) in enumerate(bars):
+            xs = np.arange(len(x)) - 0.4 + w * (b + 0.5)
+            ax.bar(xs, x[cc].values, width=w, color=colr, label=lb)
+            for xx, v in zip(xs, x[cc].values):
+                ax.text(xx, 0 if np.isnan(v) else v, "NA" if np.isnan(v) else f"{v:.2f}", ha="center",
+                        va="bottom", fontsize=4 if dcol else 5, rotation=90 if dcol else 0)
+        if dcol and i == 0 and j == 2:
+            fig.legend(*ax.get_legend_handles_labels(), loc="upper center", bbox_to_anchor=(0.5, 0.975), ncol=2, fontsize=7, frameon=False,
+                       title="direction agreement / evaluable rate (blue: gly > 0 only; grey: +1 reference cell when gly = 0)", title_fontsize=7)
         ax.set_xticks(range(len(x)))
         ax.set_xticklabels(x.index, rotation=90, fontsize=6)
         ax.set_title(f"{setname}: {lab}", fontsize=7)
-        for xx, v in enumerate(x[col].values):
-            ax.text(xx, 0 if np.isnan(v) else v, "NA" if np.isnan(v) else f"{v:.2f}", ha="center",
-                    va="bottom", fontsize=5)
 fig.suptitle(f"Figure 4. Agreement with the collaborator's predictions ({typ}); MuSiC not run; "
              "under-review types (Arm-tip, Dorsal esophagus) excluded", fontsize=9)
-fig.tight_layout()
+fig.tight_layout(rect=(0, 0, 1, 0.95))
 fig.savefig(f"{figdir}/fig4_agreement.png", dpi=200, bbox_inches="tight")
 plt.close(fig)
 pd.DataFrame(METHODS, columns=["key", "name", "source", "fraction"]).assign(

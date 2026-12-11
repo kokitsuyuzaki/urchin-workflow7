@@ -74,6 +74,7 @@
 - 遺伝子名: Seurat は feature 名の "_" を "-" に変換するため、既存 omnideconv 結果はバルク遺伝子の約6割（9,261）しか使っていなかった。hdecon 系は bulk 側を変換して使う。既存結果は上書きせず、`workflow/deconvolution_harmonized.smk`（`./run_deconvolution_harmonized.sh`、`src/harmonize_bulk.py`）で integrated_n_min1 × {trim,raw}_harmonized × DWLS/BayesPrism/SCDC（celltype のみ）を別途実行（約16,100遺伝子）
   - 2026-12-11 に integrated と ver1〜3 ± mergeNonNeurons にも拡張（計 48 件）。修正版レポート `report/neuron_merge_72h_harmonized.html`（`python3 src/neuron_merge_report.py <out> _harmonized report/neuron_merge_findings_harmonized.html`）、xlsx は `src/neuron_merge_xlsx.py <out> _harmonized`。修正版では 12/07 の「CBN-1 系が口側化胚で増える」は再現せず、「食道神経が増える」は SCDC/BayesPrism で残った
   - 共同研究者（谷口先生）への送付物: `plot/hpbase/urchin72h_update_20261211.zip`（README.txt、1_gene_fix/ 修正版レポートと xlsx、2_hierarchical/ 図1〜4 と `src/hdecon_xlsx.py` の xlsx）。結果の要約は `docs/results_20261211.md`（公開リポジトリなので予測表そのものは載せない）
+  - gly = 0 の組の向きの補完判定（2026-12-11、`src/hdecon_compare.py` の `relative_pseudo`・`*_dir` 列、fig4 の灰色の棒）: gly = 0 のときだけ参照1細胞ぶん（胚全体 1/4,615、神経内 1/228）を足して増減の向きを判定。判定できる組は増える（修正版 DWLS 12→19/44）が、方向一致は上がらない（0.58→0.47）。gly 0 の型は「減少」と判定できないため
   - 結果（2026-12-11）: 既存行は不変（collect 後に照合済み）。DWLS は gly の口側外胚葉 4.6→12.7%、神経全体 4.2→5.3%（期待 4.9%）となり、予測との一致が改善（17分類 MAE 0.70→0.37、方向一致はほぼ同じ）。BayesPrism は改善せず（神経 39〜46%）。セロトニン神経は DWLS で gly 0% のまま
 
 ## 出力

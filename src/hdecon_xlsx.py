@@ -21,9 +21,13 @@ readme = pd.DataFrame({"項目": ["内容", "手法", "推定値シート", "相
     "MuSiC は参照が1サンプルのため実行不可",
     "推定比率（0〜1）。17分類 = 非神経16＋神経全体、神経サブタイプは胚全体に対する割合と神経内の割合の両方",
     "relative = 推定値 ÷ gly の推定値。gly の推定値が 0 のときは割り算できないので空欄（評価不能）。"
-    "gly_below_0.1pct = gly の推定値が 0.1% 未満で比が不安定。expected = 予測値",
+    "gly_below_0.1pct = gly の推定値が 0.1% 未満で比が不安定。expected = 予測値。"
+    "relative_pseudo = 増減の向きを見るための補助の比：gly が 0 のときだけ、参照の1細胞ぶん"
+    "（胚全体の割合なら 1/4,615、神経内の割合なら 1/228）を分子・分母に足して計算。gly も各条件も 0 なら空欄（判定不能）",
     "MAE = 予測との平均のずれ（gly 0.1%以上のみ）、spearman = 順位相関、direction_agreement = 増減の向き（1.5倍以上で増、0.67倍以下で減）の一致率、"
-    "evaluable_rate = 相対値を計算できた割合。確認中の2型（Arm-tip, Dorsal esophagus）は除外",
+    "evaluable_rate = 相対値を計算できた割合。"
+    "*_dir の列 = relative_pseudo を使った場合（n_evaluable_dir = 向きを判定できた組の数、"
+    "evaluable_rate_dir = その割合、direction_agreement_dir = 向きの一致率）。確認中の2型（Arm-tip, Dorsal esophagus）は除外",
     "各条件 n=1。HiDecon と ADAPTS は推定が破綻しており解釈不可"]})
 
 with pd.ExcelWriter(out) as w:
