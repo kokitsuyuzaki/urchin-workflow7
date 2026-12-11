@@ -91,3 +91,12 @@
 - Phase 2 は細胞の 3 分割（ref/eval、ref 内で inner_ref/tune）で選択と評価を分離。セロトニン神経は評価用に 3〜6 細胞しかない
 - 結論は **No-Go（再検討）**。同じプラットフォーム上の主要型の変動に対しては、Deflation で RMSE が約半分になる。しかし偽陽性は減らず、遺伝子ごとのプラットフォーム差には逆効果。実データでは再構成誤差が 0.76〜0.90（gly バルクと参照の合計の相関 r = 0.46）で、推定値は解釈できなかった。次の候補は、遺伝子ごとの倍率の同時推定、または gly を基準とした比で推定する方法
 - `src/raredeconv_pseudobulk.R` で、R の `sample(x)` が長さ 1 のとき 1:x から抽出してしまう問題を踏んだ（修正済み）。`pkill -f` は自分のシェルにも当たるので使わない
+
+## RareDeconv PoC2（2026-12-11）
+
+- `workflow/raredeconv_poc2.smk`（`./run_raredeconv_poc2.sh`、164 ジョブで約 25 分）。報告書 `docs/raredeconv_poc2.md`、関数 `src/raredeconv2_functions.R`（PoC1 の関数を読み込む）、テスト `test/raredeconv_poc2/`（15 項目 PASS）。図 `plot/raredeconv_poc2/fig1〜3`（ホストの python3 `src/raredeconv2_plot.py`）、fig4 は予測を含むので gitignore
+- プラットフォーム差の原因：gly と参照の合計の log2 比の IQR 2.1（バルク間は 0.5〜0.7）、遺伝子ごとの倍率で組成ではない。exon 長は R² 0.07（傾き 0.35）で TPM は補正しすぎ。候補は featureCounts のマルチマップ除外（Rpl30 など）、未検証
+- 補正 P2（gly / 参照の比を遺伝子ごとの g とする）+ M5（Deflation）が pseudo-bulk の platform 条件で RMSE 0.74 → 0.41（Oracle 0.37）。実データで gly 以外の再構成誤差 0.8〜0.9 → 0.2〜0.4、係数の合計 0.2〜0.4 → 0.9。ただし gly が学習データなので gly 以外の希少型が 0 に寄る偏りがある。FPR は 0.27 に悪化
+- P2 の g は切り詰めない（clip 8 は実データで失敗、`output/raredeconv_poc2/firstrun_clip8/`）
+- P3（g と H の同時推定）は No-Go（罰則で希少型 50%、罰則なしでも状態変動を g が吸収）。比のモデルは R1 が補正なし R0 より大幅に良く、R3・R2 は効果なし
+- 判断：A 補正 条件付き Go、B Deflation 条件付き Go、C 比のモデル R1 部分的に Go。予測との一致は DWLS・HIDE と同程度で上回らない
