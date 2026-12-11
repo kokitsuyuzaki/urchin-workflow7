@@ -100,3 +100,14 @@
 - P2 の g は切り詰めない（clip 8 は実データで失敗、`output/raredeconv_poc2/firstrun_clip8/`）
 - P3（g と H の同時推定）は No-Go（罰則で希少型 50%、罰則なしでも状態変動を g が吸収）。比のモデルは R1 が補正なし R0 より大幅に良く、R3・R2 は効果なし
 - 判断：A 補正 条件付き Go、B Deflation 条件付き Go、C 比のモデル R1 部分的に Go。予測との一致は DWLS・HIDE と同程度で上回らない
+
+## RareDeconv PoC3（2026-12-11）
+
+- `workflow/raredeconv_poc3.smk`（`./run_raredeconv_poc3.sh`）。報告書 `docs/raredeconv_poc3.md`、関数 `src/raredeconv3_functions.R`（PoC1・PoC2 の関数を読み込む、変更なし）、テスト `test/raredeconv_poc3/`（33 項目 PASS）。図 `plot/raredeconv_poc3/fig1〜4`（`src/raredeconv3_plot.py`）、fig5 は予測を含むので gitignore
+- 評価はホストの python3：`src/raredeconv3_eval.py`（検出の指標、cal 部分の null で閾値を較正＝F2）→ `src/raredeconv3_select.py`（tune で選択、eval で報告）、`src/raredeconv3_boot_eval.py`（F4）、`src/raredeconv3_real_compare.py`（実データと予測の一致）
+- pseudo-bulk は新しい種（tune 300 + 分割、eval 400 + 分割）、12 条件、主要型の細胞を cal と test で分けた。1 ジョブ 3〜7 分（run）、combo（hdefl）は約 17 分
+- 結果：Deflation（M5 cum80）＋ P2 / P4 補正＋較正した閾値で、検出限界は RNA fraction 約 1%（FPR ≤ 5%、感度 0.8）。0.2% のセロトニン神経は検出不能。P6（特徴量で g を予測）、F3、F4（参照細胞 bootstrap）は不要
+- 外れ値遺伝子では射影を固定した M5 が破綻する（射影が外れ値を全遺伝子に広げる）。重みで射影を組み直す Huber（`huber_defl`、σ は外側ループで再推定）で回復するが、P2 と組み合わせると較正 FPR が 8〜9%
+- 実データ：P2 の gly 残差 0 は循環（自分を除く P5 では 0.47）。M5 の神経全体は 4〜7% で安定。予測との一致は DWLS・HIDE と同程度で、No-Go。パッケージ化はしない
+- Phase 8：バルク（`src/bulk.R`）は同名の遺伝子座を `make.unique` で分け、参照（workflow3 `src/seurat.R`）は合計している（Hp-Odadc3L3-like など）。バルクは鎖非特異的で、逆鎖の重なり（Hp-Rpl30）は featureCounts が ambiguous で捨てる。Cell Ranger は Include introns = True。どれを直しても log2 比の IQR は 2.06 → 1.9 程度で、ずれは少数の高発現遺伝子に集中（Hp-Odadc3L3-like の 10x リードは 18S rRNA 様の配列）
+- Snakemake は `--rerun-triggers mtime` なので、スクリプトを変えたときは `-R {rule}` で再実行する。`type_pca3` は bootstrap で同じ細胞ばかり引くと PC が 0 本になる（`paste0("PC", integer(0))` が "PC" を返す問題を修正済み）
