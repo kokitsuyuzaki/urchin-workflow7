@@ -14,6 +14,9 @@ import numpy as np
 import pandas as pd
 
 out_html = sys.argv[1] if len(sys.argv) > 1 else "report/neuron_merge_72h.html"
+# optional: type suffix (e.g. "_harmonized" -> reads trim_harmonized / raw_harmonized) and findings file
+SUF = sys.argv[2] if len(sys.argv) > 2 else ""
+FINDINGS = sys.argv[3] if len(sys.argv) > 3 else "report/neuron_merge_findings.html"
 
 S = ["72h_gly", "72h_BMP-MO", "72h_BMP-RNA", "72h_Nodal-MO", "72h_Lefty-MO"]
 SN = ["gly", "BMP2/4-MO", "BMP2/4-RNA", "Nodal-MO", "Lefty-MO"]
@@ -61,7 +64,7 @@ res, missing = {}, []
 for r in REFS + ["integrated"]:
     for t in TYPES:
         for m in METHODS:
-            x = d[(d.ref == r) & (d.type == t) & (d.method == m)]
+            x = d[(d.ref == r) & (d.type == t + SUF) & (d.method == m)]
             if x.empty:
                 if r != "integrated":
                     missing.append(f"{r} / {t} / {MNAME[m]}")
@@ -185,8 +188,8 @@ D["ref_total"] = int(sum(v["n"] for v in info[BASE].values()))
 D["missing"] = missing
 
 findings = ""
-if os.path.exists("report/neuron_merge_findings.html"):
-    findings = open("report/neuron_merge_findings.html", encoding="utf-8").read()
+if os.path.exists(FINDINGS):
+    findings = open(FINDINGS, encoding="utf-8").read()
 
 page = open(os.path.join(os.path.dirname(__file__), "neuron_merge_report_template.html"), encoding="utf-8").read()
 page = page.replace("/*__DATA__*/null", json.dumps(D, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"))
