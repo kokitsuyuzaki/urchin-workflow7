@@ -127,4 +127,64 @@ if(mode == "prep"){
     tr <- pb$truth[pb$truth$condition == cd & pb$truth$celltype %in% rare, ]
     write_tsv(tr, file.path(od, "truth.tsv"))
     tm("done")
+}else if(mode == "final"){
+    # final candidates C0-C7 (as src/raredeconv4_fit.R mode final), corrections P0 and P2_k0;
+    # per method the elapsed seconds (diag.tsv)
+    prep <- readRDS(file.path(outdir, "prep.rds")); pb <- readRDS(file.path(outdir, "sim.rds")); cd <- args[4]
+    genes <- prep$genes; types <- colnames(prep$W); major <- setdiff(types, targets); rare <- targets
+    prep$refmean <- as.vector(prep$W %*% pb$pi_ref)
+    w <- gene_weights(prep, major, rare, "spec_var")
+    Wm <- prep$W[, major]; Wr <- prep$W[, rare]
+    U1 <- make_U3(prep, pc_sets(prep, major, "cum80")); m <- ncol(U1)
+    E2 <- matrix(0, length(genes), m); E2[cbind(order(prep$refmean, decreasing=TRUE)[seq_len(m)], seq_len(m))] <- 1
+    Qw <- orth_basis(cbind(Wm, U1) * sqrt(w))$Q; Q_U0 <- orth_basis(Wm * sqrt(w))$Q; Q_U2 <- orth_basis(cbind(Wm, E2) * sqrt(w))$Q
+    tm(sprintf("m = %d axes; k = %d / %d / %d", m, ncol(Qw), ncol(Q_U0), ncol(Q_U2)))
+    od <- file.path(outdir, "fit_final", cd); dir.create(od, showWarnings=FALSE, recursive=TRUE)
+    EST <- list(); DG <- list()
+    add <- function(part, p, mth, H, b, sec){ EST[[length(EST) + 1]] <<- data.frame(part=part, correction=p, method=mth,
+        celltype=rep(rownames(H), ncol(H)), bulk=rep(b, each=nrow(H)), estimate=as.vector(H))
+        DG[[length(DG) + 1]] <<- data.frame(part=part, correction=p, method=mth, n_bulk=length(b), sec=sec) }
+    run <- function(part, p, mth, expr, b){ s0 <- proc.time()[["elapsed"]]; H <- expr; if(is.list(H)) H <- H$H
+        add(part, p, mth, H, b, proc.time()[["elapsed"]] - s0) }
+    for(part in c("test", "cal")){
+        dz <- pb$design[pb$design$condition == cd & pb$design$part == part, ]
+        b <- dz$bulk; Xc <- pb$counts[, b, drop=FALSE]; X <- t(t(Xc) / colSums(Xc))
+        G <- list(P0=rep(1, length(genes)), P2_k0=g_control(rowSums(Xc[, dz$role == "control", drop=FALSE]), pb$yref))
+        for(p in names(G)){
+            Xg <- apply_g(X, G[[p]])
+            run(part, p, "C0_wnnls", fit3(Xg, prep, major, rare, w), b)
+            run(part, p, "C1_huber_nnls", fit3(Xg, prep, major, rare, w, loss="huber"), b)
+            run(part, p, "C2_wdefl_pca", fit3(Xg, prep, major, rare, w, Q=Qw), b)
+            run(part, p, "C3_wdefl_top", fit3(Xg, prep, major, rare, w, Q=Q_U2), b)
+            run(part, p, "C4_hdefl_mean", huber_defl4(Xg, Wr, w, Q_U0, c=1.345), b)
+            run(part, p, "C5_hdefl_pca", huber_defl4(Xg, Wr, w, Qw, c=1.345), b)
+            run(part, p, "C6_hdefl_top", huber_defl4(Xg, Wr, w, Q_U2, c=1.345), b)
+            run(part, p, "C7_hjoint", huber_joint(Xg, Wm, U1, Wr, w, c=1.345), b)
+            tm(paste(part, p))
+        }
+    }
+    write_tsv(do.call(rbind, EST), file.path(od, "est.tsv")); write_tsv(do.call(rbind, DG), file.path(od, "diag.tsv"))
+    tr <- pb$truth[pb$truth$condition == cd & pb$truth$celltype %in% rare, ]
+    write_tsv(tr, file.path(od, "truth.tsv"))
+    tm("done")
+}else if(mode == "export"){
+    # bulks for the external methods, per condition (cal + test, all roles):
+    #   bulk_{cond}_raw.csv : integer counts (standard input of every method)
+    #   bulk_{cond}_P2.csv  : the common platform correction P2 (g from the control bulks of each
+    #                         part) applied, as counts per million (non-integer; only for methods
+    #                         that take normalized expression: DWLS, HIDE-deconv)
+    prep <- readRDS(file.path(outdir, "prep.rds")); pb <- readRDS(file.path(outdir, "sim.rds"))
+    od <- file.path(outdir, "bulk"); dir.create(od, showWarnings=FALSE)
+    for(cd in unique(pb$design$condition)){
+        raw <- list(); p2 <- list()
+        for(part in c("cal", "test")){
+            dz <- pb$design[pb$design$condition == cd & pb$design$part == part, ]
+            Xc <- pb$counts[, dz$bulk, drop=FALSE]; X <- t(t(Xc) / colSums(Xc))
+            g <- g_control(rowSums(Xc[, dz$role == "control", drop=FALSE]), pb$yref)
+            raw[[part]] <- Xc; p2[[part]] <- apply_g(X, g) * 1e6
+        }
+        write.csv(do.call(cbind, raw), file.path(od, sprintf("bulk_%s_raw.csv", cd)))
+        write.csv(round(do.call(cbind, p2), 4), file.path(od, sprintf("bulk_%s_P2.csv", cd)))
+    }
+    tm("exported")
 }else stop("unknown mode")

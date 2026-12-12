@@ -48,6 +48,7 @@ OUTGRID_CONDS = [f'plat_out_n{n}_f30' for n in [3, 10, 20, 50]] + [f'plat_out_n2
 PHASE2 = ([f'phase2/split1_eval_main/{c}' for c in MAIN_CONDS] + [f'phase2/split1_eval_outgrid/{c}' for c in OUTGRID_CONDS]
     + [f'phase2_sub/split1_tune_main/{c}' for c in MAIN_CONDS] + [f'phase2_sub/split1_eval_main/{c}' for c in MAIN_CONDS])
 PHASE3 = [f'phase3/split1_eval_main/{c}' for c in MAIN_CONDS]
+FINAL = [f'final/split{k}_eval_main/{c}' for k in [1, 2] for c in MAIN_CONDS]
 
 wildcard_constraints:
     type='trim|raw',
@@ -71,7 +72,8 @@ rule all:
         expand(KANG + '/fit/{cond}/est.tsv', cond=KANG_CONDS),
         O + '/phase3/subspace_diag.tsv',
         expand(O + '/fit/{run}/est.tsv', run=PHASE3),
-        expand(O + '/calib/t4/{cond}/t4.tsv', cond=MAIN_CONDS)
+        expand(O + '/calib/t4/{cond}/t4.tsv', cond=MAIN_CONDS),
+        expand(O + '/fit/{run}/est.tsv', run=FINAL)
 
 #################################
 # Phase 1: bulk preprocessing consistent with the reference
@@ -307,7 +309,7 @@ rule subspace_diag:
 def fit_input(w):
     pool = PREP[w.set]
     x = [D3 + f'/urchin/split{w.split}_prep50_{pool}.rds', D + f'/sim/split{w.split}_{w.set}_{w.dsg}.rds']
-    if w.mode == 'phase3':
+    if w.mode in ('phase3', 'final'):
         x.append(D + f'/subspace/split{w.split}_{pool}.rds')
     return x
 
@@ -320,7 +322,7 @@ rule fit:
     params:
         sub=lambda w, input: input[2] if len(input) > 2 else ''
     wildcard_constraints:
-        mode='phase2|phase2_sub|phase3',
+        mode='phase2|phase2_sub|phase3|final',
         cond=r'[a-z0-9_]+'
     container:
         CONTAINER
@@ -485,3 +487,89 @@ rule calib:
         'logs/raredeconv4_calib_{sim}.log'
     shell:
         '{RUN} src/raredeconv4_calib.R {O}/fit/phase2/{wildcards.sim} {O}/calib/{wildcards.sim} {CALIB_METHODS} >& {log}'
+
+#################################
+# Final comparison on the PBMC pseudo-bulks
+#################################
+rule kang_final:
+    input:
+        D + '/public/kang2018.rds',
+        KANG + '/sim.rds'
+    output:
+        KANG + '/fit_final/{cond}/est.tsv'
+    container:
+        CONTAINER
+    benchmark:
+        'benchmarks/raredeconv4_kang_final_{cond}.txt'
+    log:
+        'logs/raredeconv4_kang_final_{cond}.log'
+    shell:
+        '{RUN} src/raredeconv4_pbmc.R final {input[0]} {KANG} {wildcards.cond} >& {log}'
+
+rule kang_export:
+    input:
+        D + '/public/kang2018.rds',
+        KANG + '/sim.rds'
+    output:
+        expand(KANG + '/bulk/bulk_{cond}_{v}.csv', cond=KANG_CONDS, v=['raw', 'P2'])
+    container:
+        CONTAINER
+    log:
+        'logs/raredeconv4_kang_export.log'
+    shell:
+        '{RUN} src/raredeconv4_pbmc.R export {input[0]} {KANG} >& {log}'
+
+rule kang_omni:
+    input:
+        expand(KANG + '/bulk/bulk_{cond}_{v}.csv', cond=KANG_CONDS, v=['raw', 'P2'])
+    output:
+        KANG + '/omni/{method}.tsv'
+    threads:
+        lambda w: 8 if w.method == 'bayesprism' else 1
+    container:
+        SEURAT_CONTAINER
+    benchmark:
+        'benchmarks/raredeconv4_kang_omni_{method}.txt'
+    log:
+        'logs/raredeconv4_kang_omni_{method}.log'
+    shell:
+        'Rscript src/raredeconv4_kang_omni.R {KANG}/ref {KANG}/bulk {output} {wildcards.method} {threads} >& {log}'
+
+rule kang_hide:
+    input:
+        KANG + '/bulk/bulk_{cond}_{v}.csv'
+    output:
+        KANG + '/hide/{cond}_{v}/level2.tsv'
+    container:
+        CONTAINER
+    benchmark:
+        'benchmarks/raredeconv4_kang_hide_{cond}_{v}.txt'
+    log:
+        'logs/raredeconv4_kang_hide_{cond}_{v}.log'
+    shell:
+        'src/hdecon_hide.sh {KANG}/ref {input} {KANG}/hide/{wildcards.cond}_{wildcards.v} FALSE 5000 10000 42 >& {log}'
+
+def real_input(w):
+    if w.q == 'Q0':
+        return [f'data/raredeconv_poc3/real/{w.type}_prep50_all.rds', f'data/hpbase/{w.type}/bulk.csv']
+    return [D + f'/real/{w.type}_{w.q}_prep50_all.rds', D + f'/bulk/{w.type}_{w.q}.csv']
+
+rule real_final:
+    input:
+        real_input,
+        D3 + '/urchin/split1_prep50_ref.rds',
+        expand(O + '/fit/final/split1_eval_main/{cond}/est.tsv', cond=MAIN_CONDS)
+    output:
+        O + '/real/{type}_{q}/final/est.tsv',
+        O + '/real/{type}_{q}/final/detect.tsv'
+    wildcard_constraints:
+        q='Q0|Q1X1'
+    container:
+        CONTAINER
+    benchmark:
+        'benchmarks/raredeconv4_real_final_{type}_{q}.txt'
+    log:
+        'logs/raredeconv4_real_final_{type}_{q}.log'
+    shell:
+        '{RUN} src/raredeconv4_real.R {REF} {input[0]} {input[1]} {input[2]} {O}/fit/final/split1_eval_main '
+        '{O}/real/{wildcards.type}_{wildcards.q}/final >& {log}'

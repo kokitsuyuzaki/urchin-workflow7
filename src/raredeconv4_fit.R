@@ -3,6 +3,13 @@
 #   mode phase2: H0-H6 (+ scale variants) with fixed weights spec_var and U = cum80 PCs (PoC3)
 #   mode phase3: subspaces U0-U7 (from {subspaces.rds}) with least squares (H2-type) and
 #                Huber deflation (H4-type, c = 1.345, scale updated) for a subset
+#   mode final : the final candidates C0-C7 (correction P2_k0 only; {subspaces.rds} for U2):
+#                C0 weighted NNLS (H0), C1 Huber NNLS (H1), C2 weighted deflation + within-type
+#                PCs (H2, U1 cum80), C3 weighted deflation + removal of the most expressed genes
+#                (H2, U2 cum80), C4 Huber deflation with the major-type means only (H4, U0),
+#                C5 Huber deflation + within-type PCs (H4, U1 cum80), C6 Huber deflation + removal
+#                of the most expressed genes (H4, U2 cum80), C7 Huber joint regression with
+#                a >= 0, h >= 0 and free within-type PC coefficients (H5, U1 cum80)
 # Corrections: P2_k0 (control bulks), P4_mean_k0 (all bulks of the part), oracle (true g;
 # g = 1 for "none"). The cal part gives the null distribution (thresholds), the test part is
 # evaluated. Outputs (outdir): est.tsv (part, correction, method, celltype, bulk, estimate),
@@ -47,6 +54,12 @@ if(mode == "phase3"){
     for(v in names(ss$U7)) QS[[paste0("U7_", v)]] <- basis(ss$U7[[v]])
     tm(paste("bases:", paste(sprintf("%s=%d", names(QS), sapply(QS, ncol)), collapse=" ")))
     HUBER3 <- c("U0", "U1_cum80", "U2_cum80", "U1_fix5", "U2_fix5", "U4_fix5")   # H4 only here (cost: ~3 s per bulk)
+}
+if(mode == "final"){
+    ss <- readRDS(args[6]); stopifnot(identical(ss$genes, genes))
+    E2 <- matrix(0, length(genes), length(ss$levels$cum80$U2_idx)); E2[cbind(ss$levels$cum80$U2_idx, seq_len(ncol(E2)))] <- 1
+    Q_U0 <- orth_basis(Wm * sqrt(w))$Q; Q_U2 <- orth_basis(cbind(Wm, E2) * sqrt(w))$Q
+    tm(sprintf("final: U0 k = %d, U2 k = %d", ncol(Q_U0), ncol(Q_U2)))
 }
 EST <- list(); DIAG <- list(); NUL <- list()
 add <- function(part, p, m, H, b, info=NULL, sec=NA){
@@ -109,6 +122,16 @@ for(part in c("test", "cal")){
                     }
                 }
             }
+        }else if(mode == "final"){
+            if(p != "P2_k0") next
+            r <- timed(fit3(Xg, prep, major, rare, w)); add(part, p, "C0_wnnls", r$v$H, b, data.frame(resid_rel=r$v$resid), r$sec)
+            r <- timed(fit3(Xg, prep, major, rare, w, loss="huber")); add(part, p, "C1_huber_nnls", r$v$H, b, data.frame(resid_rel=r$v$resid), r$sec)
+            r <- timed(fit3(Xg, prep, major, rare, w, Q=Qw)); add(part, p, "C2_wdefl_pca", r$v$H, b, data.frame(resid_rel=r$v$resid), r$sec)
+            r <- timed(fit3(Xg, prep, major, rare, w, Q=Q_U2)); add(part, p, "C3_wdefl_top", r$v$H, b, data.frame(resid_rel=r$v$resid), r$sec)
+            r <- timed(huber_defl4(Xg, Wr, w, Q_U0, c=1.345, scale="update")); add(part, p, "C4_hdefl_mean", r$v, b, attr(r$v, "info"), r$sec)
+            r <- timed(huber_defl4(Xg, Wr, w, Qw, c=1.345, scale="update")); add(part, p, "C5_hdefl_pca", r$v, b, attr(r$v, "info"), r$sec)
+            r <- timed(huber_defl4(Xg, Wr, w, Q_U2, c=1.345, scale="update")); add(part, p, "C6_hdefl_top", r$v, b, attr(r$v, "info"), r$sec)
+            r <- timed(huber_joint(Xg, Wm, U1, Wr, w, c=1.345)); add(part, p, "C7_hjoint", r$v, b, attr(r$v, "info"), r$sec)
         }else stop("unknown mode ", mode)
         tm(paste(part, p))
     }

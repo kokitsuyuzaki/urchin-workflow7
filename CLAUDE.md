@@ -111,3 +111,13 @@
 - 実データ：P2 の gly 残差 0 は循環（自分を除く P5 では 0.47）。M5 の神経全体は 4〜7% で安定。予測との一致は DWLS・HIDE と同程度で、No-Go。パッケージ化はしない
 - Phase 8：バルク（`src/bulk.R`）は同名の遺伝子座を `make.unique` で分け、参照（workflow3 `src/seurat.R`）は合計している（Hp-Odadc3L3-like など）。バルクは鎖非特異的で、逆鎖の重なり（Hp-Rpl30）は featureCounts が ambiguous で捨てる。Cell Ranger は Include introns = True。どれを直しても log2 比の IQR は 2.06 → 1.9 程度で、ずれは少数の高発現遺伝子に集中（Hp-Odadc3L3-like の 10x リードは 18S rRNA 様の配列）
 - Snakemake は `--rerun-triggers mtime` なので、スクリプトを変えたときは `-R {rule}` で再実行する。`type_pca3` は bootstrap で同じ細胞ばかり引くと PC が 0 本になる（`paste0("PC", integer(0))` が "PC" を返す問題を修正済み）
+
+## RareDeconv PoC4（2026-12-12）
+
+- `workflow/raredeconv_poc4.smk`（`./run_raredeconv_poc4.sh`、並行実行は `--nolock`）。報告書 `docs/raredeconv_poc4.md`、関数 `src/raredeconv4_functions.R`（`huber_defl4` = Huber deflation、`huber_joint` = Huber 同時回帰）、テスト `test/raredeconv_poc4/test_functions.R`（19 PASS）。図 `plot/raredeconv_poc4/fig1〜6`（`src/raredeconv4_plot.py`）、fig7 は予測を含むので gitignore
+- 前処理：Q1X1（遺伝子座ごとの合計 ＋ rRNA 様リードの Hp-Odadc3L3-like を除外）を基準。集計方法の変更（全長、マルチマップ）は効果なし
+- 最終候補 C0〜C7（`fit/final/`、`summary_final/`）。C5（Huber deflation ＋型内 PCA）と C7（Huber 同時回帰）は FWL で同じ解、時間・メモリも同じ。C1 ≈ C4。推奨は C6（Huber deflation ＋発現上位の遺伝子の除外、C5 と同精度で 3〜4 倍速い）
+- FPR 5% はどの較正（T0〜T5、T4 bootstrap）でも Huber では未達（cal と test の陰性のずれ、細胞のサンプリング由来）。統計的検出は No-Go、パッケージ化も No-Go
+- PBMC（Kang 2018）：外れ値遺伝子のない条件では DWLS・BayesPrism・HIDE と同程度、外れ値遺伝子の条件で Huber だけが崩れない。plat_stim の DC FPR 100% は SCDC・HIDE（P2）でも起きる。BayesPrism・SCDC には整数でない P2 補正値を入れない
+- 実データ：P2 では gly が補正の学習データなので gly の値は参照の組成そのもの（循環）。gly との比は P4 で見る。セロトニン神経（約 0.2%）は検出限界（0.5〜2%）の外
+- pandas で tsv を読むときは `keep_default_na=False, na_values=["NA", ""]`（role の "null" が NaN になる）。ホストの R には nnls がないので、R スクリプトは `singularity exec .snakemake/singularity/a7baee9584f237365eb5a65b7bb2a2d5.simg src/raredeconv.sh script.R ...` で実行
