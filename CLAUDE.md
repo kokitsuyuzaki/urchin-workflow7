@@ -121,3 +121,10 @@
 - PBMC（Kang 2018）：外れ値遺伝子のない条件では DWLS・BayesPrism・HIDE と同程度、外れ値遺伝子の条件で Huber だけが崩れない。plat_stim の DC FPR 100% は SCDC・HIDE（P2）でも起きる。BayesPrism・SCDC には整数でない P2 補正値を入れない
 - 実データ：P2 では gly が補正の学習データなので gly の値は参照の組成そのもの（循環）。gly との比は P4 で見る。セロトニン神経（約 0.2%）は検出限界（0.5〜2%）の外
 - pandas で tsv を読むときは `keep_default_na=False, na_values=["NA", ""]`（role の "null" が NaN になる）。ホストの R には nnls がないので、R スクリプトは `singularity exec .snakemake/singularity/a7baee9584f237365eb5a65b7bb2a2d5.simg src/raredeconv.sh script.R ...` で実行
+
+## RareDeconv PoC5（2026-12-13）
+
+- `workflow/raredeconv_poc5.smk`（`./run_raredeconv_poc5.sh`）。報告書 `docs/raredeconv_poc5.md`、関数 `src/raredeconv5_functions.R`（J・Schur 補行列・勾配・重みの最適化）、テスト `test/raredeconv_poc5/test_functions.R`（43 PASS）。図 `src/raredeconv5_plot.py`、fig7 は予測を含むので gitignore
+- 公開データ：Baron 2016（GSE84133）、Tabula Muris droplet の Kidney・Marrow（figshare 5968960）を `data/raredeconv_poc5/public/` に取得。`src/raredeconv5_prep_public.R` で Kang・ウニと共通形式に
+- Phase 2〜3（`src/raredeconv5_ident.R`）：leave-one-donor-out の pseudo-bulk で、誤差は細胞サンプリング＋組成×mismatch＋ドナーの偏り c'δW h に完全に分解できた。参照だけの理論 SD は順位の予測（C 0.74〜0.82）には使えるが、GLS では絶対値を 2.4〜5.5 倍過小評価
+- 幾何的な識別性の最大化（D6・D9）は No-Go。GLS（誤差分散の逆数）＋ Huber deflation（G3〜G5、`src/raredeconv5_kang_bench.R`）が PBMC で C5・C6 と同等以上、30〜250 倍速い。参照ドナーのジャックナイフ閾値で FPR は下がるが制御は未達。ウニ実データは改善なし。パッケージ化は No-Go
