@@ -128,3 +128,13 @@
 - 公開データ：Baron 2016（GSE84133）、Tabula Muris droplet の Kidney・Marrow（figshare 5968960）を `data/raredeconv_poc5/public/` に取得。`src/raredeconv5_prep_public.R` で Kang・ウニと共通形式に
 - Phase 2〜3（`src/raredeconv5_ident.R`）：leave-one-donor-out の pseudo-bulk で、誤差は細胞サンプリング＋組成×mismatch＋ドナーの偏り c'δW h に完全に分解できた。参照だけの理論 SD は順位の予測（C 0.74〜0.82）には使えるが、GLS では絶対値を 2.4〜5.5 倍過小評価
 - 幾何的な識別性の最大化（D6・D9）は No-Go。GLS（誤差分散の逆数）＋ Huber deflation（G3〜G5、`src/raredeconv5_kang_bench.R`）が PBMC で C5・C6 と同等以上、30〜250 倍速い。参照ドナーのジャックナイフ閾値で FPR は下がるが制御は未達。ウニ実データは改善なし。パッケージ化は No-Go
+
+## RareDeconv PoC6（2026-12-13）
+
+- `workflow/raredeconv_poc6.smk`（`./run_raredeconv_poc6.sh`）。報告書 `docs/raredeconv_poc6.md`、関数 `src/raredeconv6_functions.R`（構造化共分散 Σ = D + LL^T を Woodbury で扱う `lr_cov` など、潜在変動係数つき Huber）、テスト `test/raredeconv_poc6/`（PoC5 の誤差モデル 20 PASS、関数 35 PASS）。図 `src/raredeconv6_plot.py`、fig7 は予測を含むので gitignore
+- R スクリプトは `src/raredeconv6.sh`（`Rscript -e "source(...)"`）で実行する。`Rscript file.R` は実行中にファイルを少しずつ読むので、実行中に編集すると壊れる
+- 多ドナーの公開データ（CELLxGENE）：OneK1K 300 ドナー、Perez 2022 SLE 218 ドナー（`data/raredeconv_poc6/public/`、22 GB、gitignore）。評価・較正・参照のドナーを分ける。1 ジョブ約 40 分・約 10 GB。MuSiC は計数行列を密にするので OneK1K は n_ref 20 まで
+- 結果：型ごとの低ランク共分散（V4、Ledoit–Wolf 版 V4lw）は参照ドナー 10 人以上で V1・V2（PoC5 GLS8）より良い。R3（潜在変動係数つき Huber）は PoC5 G4 より RMSE 20〜46% 小さい。理論 SD は依然 2〜3 倍過小（原因はドナー間変動の高次元性と、組成 × 不一致の項の欠落）。ドナー単位の split conformal（T5、較正ドナー 19 人以上）で健常の FPR ≤ 5%、未知の条件（SLE）では 9〜17%
+- 既存手法：MuSiC は AUROC 0.72〜0.78 で明確に劣る。DWLS・BayesPrism・HIDE は OneK1K の 1 設定だけ（1 回 3 時間前後）で、0.5% の感度が低い
+- ウニ：ドナーがないので条件間（時間・DAPT）の発現差を部分空間に使った。改善は誤差の範囲
+- 判定：A 条件付き Go、B 部分的、C Go、D Go、E No-Go、F 条件付き Go、G 保留、H 部分的。パッケージ化は No-Go（保留）
