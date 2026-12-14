@@ -138,3 +138,13 @@
 - 既存手法：MuSiC は AUROC 0.72〜0.78 で明確に劣る。DWLS・BayesPrism・HIDE は OneK1K の 1 設定だけ（1 回 3 時間前後）で、0.5% の感度が低い
 - ウニ：ドナーがないので条件間（時間・DAPT）の発現差を部分空間に使った。改善は誤差の範囲
 - 判定：A 条件付き Go、B 部分的、C Go、D Go、E No-Go、F 条件付き Go、G 保留、H 部分的。パッケージ化は No-Go（保留）
+
+## RareDeconv PoC7（2026-12-14）
+
+- `workflow/raredeconv_poc7.smk`（`./run_raredeconv_poc7.sh`）。報告書 `docs/raredeconv_poc7.md`、関数 `src/raredeconv7_functions.R`（組成依存共分散 Σ(h)、低ランク＋残差対角 `type_blocks7`・`assemble7`、FGLS `fgls7`、`huber_outer7`、細胞射影の分散、交差適合の τ²(h)、κ、重み付き conformal）、テスト `test/raredeconv_poc7/test_functions.R`（31 PASS）。図 `src/raredeconv7_plot.py`（fig1〜6、figS1）、fig7 は予測を含むので gitignore
+- **重い計算はログインノード（elwood）で実行しない。** 2026-12-14 に PoC7 のジョブで elwood のメモリが枯渇し、管理者が強制再起動した。`run_raredeconv_poc7.sh` は Snakemake の `--cluster "sbatch -p mem ..."` で Slurm の `mem` パーティション（n010、32 コア、1.5 TB）に投げる。ログインノードでは Snakemake 本体と数秒の集計（localrule）だけ。`srun` の対話実行は `mem` では拒否される（`sbatch` は可）
+- メモリ：多ドナー評価 1 ジョブ 28〜65 GB（OneK1K 96 GB、腎臓 64 GB を要求）、DWLS・BayesPrism 32 GB
+- 公開データ：膵島・腎臓（CELLxGENE）、Monaco 2019 の PBMC バルク（GSE107011）＋フローサイトメトリー（補足表 S13）を `data/raredeconv_poc7/` に（gitignore）
+- 結果：組成依存（A）・細胞射影の分散（C）・新しい Huber（R5・R7、D）は No-Go。低ランク＋残差対角は人工データで理論 SD の過小評価を解消するが、実データでは 2〜4 倍が残る（B 部分的）。交差適合の予測 SD ＋ κ 較正（較正ドナーだけ）で SD 0.8〜1.0 倍、検出限界 2 倍以内（E 条件付き Go）。同じ組織のアトラス（OneK1K）から型ブロックを移植すると参照 1 人で AUROC 0.86 → 0.95（G 条件付き Go）。DWLS・BayesPrism・HIDE より 5/6 設定で AUROC、全設定で感度が上（H 条件付き Go）。実バルクで pDC・cDC の相関の順位は再現、閾値は較正できない（I 部分的）。未知の条件の FPR は条件別の較正で 6〜8%（F 部分的）。ウニは改善なし（J No-Go）
+- 推奨：多ドナーは S8t k10（構造化 GLS）、外れ値・実バルクは PoC6 R3、少数ドナーはアトラス移植 S8x_tx、検出は S8t ＋ T5、事前診断は交差適合の予測 SD ＋ κ。パッケージ化は No-Go（保留）、論文化は条件付き
+- BayesPrism の出力は RNA fraction（2.0 のコードで θ はリードの割り当て）。`rmultinom` は整数でない値を切り捨てるので、TPM は round(TPM × 20) で渡した
