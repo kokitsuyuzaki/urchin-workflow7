@@ -156,3 +156,10 @@
 - 結論：レプリケイトが減らすのは独立な誤差だけ（参照の偏り・共通のプラットフォーム差は減らない）。ウニ 72h 参照のセロトニン神経 0.3% の感度は R = 1 で 0.4〜0.5、独立な変動が主なら R = 3 で約 0.8、R = 5 で 0.9 超、共通の変動が主なら R = 10 でも 0.6 前後。96h 参照は 72h より悪い。条件間の 3 倍変化は R = 5〜6 で検出力 0.8。3 本は最低限、比較目的なら 5〜6 本。M4/M5 は M2/M3 と同程度、中央値は外れ検体で崩れる
 - Snakemake の `--cluster` は scancel したジョブを検知できず本体が待ち続ける。その場合は本体を PID 指定で止める
 - PoC8 の SCDC ENSEMBLE は omnideconv 内の `utils_big_as.matrix` がリストで無限ループするため実行しない（2026-12-16、`workflow/raredeconv_poc8.smk` にコメント）
+
+## RareDeconv 参照の補強（Reference Augmentation、2026-12-16）
+
+- `workflow/raredeconv_augmentation.smk`（`./run_raredeconv_augmentation.sh`、Slurm `mem` に sbatch、同時 8 ジョブ、`--nolock`）。報告書 `docs/raredeconv_augmentation.md`、関数 `src/rdaug_functions.R`（`rdrep_functions.R` 経由で PoC1〜8 を読み込む。S1 細胞のプール、S2 サンプル等重み、S3 縮小 λ）、テスト `test/raredeconv_augmentation/`（17 PASS）。pseudo-bulk `src/rdaug_urchin.R`（1 ジョブ約 10 分・2.4 GB）、類似度 `src/rdaug_similarity.R`、実バルク `src/rdaug_realbulk.R`、集計 `src/rdaug_summary.py`、図 `src/rdaug_plot.py`（fig5 は予測を含むので gitignore）
+- 対象は 96h（主）・72h（補助）。参照の半分の細胞を評価用に分け、同じ bulk を全構成で推定。ell と事前の h0 は対象時点だけから作る
+- 結論：cellsamp では補強の効果なし。セロトニン神経 2 型だけを cont-72h（+48h）の S2 で補強すると時間ずれの誤差モデル（mid/opt）で 0.3% の感度が約 2 倍（ただしその誤差モデルは 96h–72h の差から作っているので一部循環）。全細胞型の統合（B2_S1）、神経 15 型の補強（C3/D3）、DAPT 主体の補強は悪化。96h は 72h 並みにならない。推奨は A（cont-96h のみ）を主、C1_S2/C2_S2 を併記
+- Snakemake 本体を `--nolock` で 2 つ起動すると同じジョブを重複投入する。1 つだけにする
