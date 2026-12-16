@@ -148,3 +148,11 @@
 - 結果：組成依存（A）・細胞射影の分散（C）・新しい Huber（R5・R7、D）は No-Go。低ランク＋残差対角は人工データで理論 SD の過小評価を解消するが、実データでは 2〜4 倍が残る（B 部分的）。交差適合の予測 SD ＋ κ 較正（較正ドナーだけ）で SD 0.8〜1.0 倍、検出限界 2 倍以内（E 条件付き Go）。同じ組織のアトラス（OneK1K）から型ブロックを移植すると参照 1 人で AUROC 0.86 → 0.95（G 条件付き Go）。DWLS・BayesPrism・HIDE より 5/6 設定で AUROC、全設定で感度が上（H 条件付き Go）。実バルクで pDC・cDC の相関の順位は再現、閾値は較正できない（I 部分的）。未知の条件の FPR は条件別の較正で 6〜8%（F 部分的）。ウニは改善なし（J No-Go）
 - 推奨：多ドナーは S8t k10（構造化 GLS）、外れ値・実バルクは PoC6 R3、少数ドナーはアトラス移植 S8x_tx、検出は S8t ＋ T5、事前診断は交差適合の予測 SD ＋ κ。パッケージ化は No-Go（保留）、論文化は条件付き
 - BayesPrism の出力は RNA fraction（2.0 のコードで θ はリードの割り当て）。`rmultinom` は整数でない値を切り捨てるので、TPM は round(TPM × 20) で渡した
+
+## RareDeconv バルクのレプリケイト数の検証（2026-12-16）
+
+- `workflow/raredeconv_replicate.smk`（`./run_raredeconv_replicate.sh`、Slurm `mem` に sbatch、同時 4 ジョブ、`--nolock`）。報告書 `docs/raredeconv_replicate.md`、実験研究者向け要約 `docs/raredeconv_replicate_wet_summary.md`（数式なし、scRNA-seq 追加を前提にしない）。関数 `src/rdrep_functions.R`、テスト `test/raredeconv_replicate/`（17 PASS）。集計 `src/rdrep_summary.py`、図 `src/rdrep_plot.py`（fig1〜7、fig2・fig3 はウニのパネルを含むので gitignore）
+- 方法：M1 個別、M2 推定値の平均、M3 平均プロファイル、M4 同時 Huber、M5 部分プーリング、M6 中央値など。閾値は同じ R・方法の較正 null の 95%。公開データの較正は較正ドナー ≥ 5R のときだけ有効
+- 結論：レプリケイトが減らすのは独立な誤差だけ（参照の偏り・共通のプラットフォーム差は減らない）。ウニ 72h 参照のセロトニン神経 0.3% の感度は R = 1 で 0.4〜0.5、独立な変動が主なら R = 3 で約 0.8、R = 5 で 0.9 超、共通の変動が主なら R = 10 でも 0.6 前後。96h 参照は 72h より悪い。条件間の 3 倍変化は R = 5〜6 で検出力 0.8。3 本は最低限、比較目的なら 5〜6 本。M4/M5 は M2/M3 と同程度、中央値は外れ検体で崩れる
+- Snakemake の `--cluster` は scancel したジョブを検知できず本体が待ち続ける。その場合は本体を PID 指定で止める
+- PoC8 の SCDC ENSEMBLE は omnideconv 内の `utils_big_as.matrix` がリストで無限ループするため実行しない（2026-12-16、`workflow/raredeconv_poc8.smk` にコメント）

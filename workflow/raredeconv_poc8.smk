@@ -50,9 +50,12 @@ BENCH8 = {
     'pz_n3_atlas': dict(target='perez', run=f'{O}/transfer/ok2pz/seed{{seed}}', nref=3, atlas=f'{D}/atlas/onek1k/seed{{seed}}.rds onek1k 50'),
 }
 BMETH = {'dwls': 'omni6', 'bayesprism': 'omni6', 'music': 'omni8', 'scdc': 'omni8'}
+# SCDC ENSEMBLE (two references) is NOT run: omnideconv deconvolute() converts the list of references with
+# SCOPfunctions::utils_big_as.matrix, which fails on a list and retries with more slices forever (infinite loop;
+# 3 jobs ran 14-24 h without reaching SCDC, profiled and cancelled 2026-12-16). The scdc_ensemble rule is kept
+# for reference only.
 def bench_methods(b):
-    m = list(BMETH) + ['hide/level2']
-    return m + (['scdc_ensemble'] if BENCH8[b]['atlas'] else [])
+    return list(BMETH) + ['hide/level2']
 
 localrules: all, bench_eval8
 
