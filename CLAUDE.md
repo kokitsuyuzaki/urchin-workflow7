@@ -69,7 +69,7 @@
 - 参照は integrated_n_min1 を rule `hdecon_export`（omnideconv コンテナ、`src/hdecon_export.R`）で疎行列 `data/hdecon/ref/`（counts.mtx, genes.tsv, cells.tsv）に書き出して使う。Level1 = 非神経16＋Neurons（17、予測表と同名）、Level2 = 非神経16＋神経15サブタイプ
 - 手法: HiDecon（`src/hidecon.R`）、HIDE-deconv（`src/hdecon_hide.py`、細胞数割合と RNA割合 `*_rna.tsv` の両方）、ADAPTS（`src/adapts.R`、learned/specified tree × DCQ/nnls）。MuSiC は参照が1サンプル（cont-72h）のみで実行不可（music_basis が2サンプル以上を要求）。個体情報は捏造しない
 - 出力 `output/hpbase/hdecon/{type}/{method}/`（level1, level2, neuron_conditional, params, versions）、比較 `.../comparison/`（`src/hdecon_compare.py`）、図 `plot/hpbase/hdecon/{type}/fig1〜4`。動作確認の記録は `test/hdeconvolution/README.md`
-- 共同研究者（谷口先生）の予測（gly=1 の相対比、NA と 0 は区別、確認中2型は評価対象外）: `data/hdecon/expected_17.tsv`, `expected_neuron13.tsv`。13分類は15サブタイプのうち13と1対1、Uncharacterized-1/2 は予測なし（統合・除外しない）
+- 共同研究者（谷口先生）の予測（gly=1 の相対比、NA と 0 は区別、確認中2型は評価対象外）: `data/hdecon/expected_17.tsv`, `expected_neuron13.tsv`。13分類は15サブタイプのうち13と1対1、Uncharacterized-1/2 は予測なし（統合・除外しない）。**誤り（2026-12-17 共同研究者から指摘）**：13分類の Ciliary band neurons は Ciliary_band_neurons ＋ Uncharacterized-1 ＋ Uncharacterized-2 の統合（12/07 の対応表の CBN-2 と同じ、参照 131 細胞＝胚の 2.8%、神経の 57%）。既存結果は再計算しない（共同研究者の了承済み）。96h の解析では統合して比較する
 - 結果: HIDE-deconv のみ予測と比較可能（17分類 MAE 0.37、方向一致 0.70、DWLS と同程度。Anterior serotonergic が gly 0.36% と初めて非0）。HiDecon は破綻（外胚葉0%、神経30%）、ADAPTS は5検体が2パターンにしか分かれない。神経13分類はどの手法も弱い。HIDE-deconv は1スレッドで約2時間
 - 遺伝子名: Seurat は feature 名の "_" を "-" に変換するため、既存 omnideconv 結果はバルク遺伝子の約6割（9,261）しか使っていなかった。hdecon 系は bulk 側を変換して使う。既存結果は上書きせず、`workflow/deconvolution_harmonized.smk`（`./run_deconvolution_harmonized.sh`、`src/harmonize_bulk.py`）で integrated_n_min1 × {trim,raw}_harmonized × DWLS/BayesPrism/SCDC（celltype のみ）を別途実行（約16,100遺伝子）
   - 2026-12-11 に integrated と ver1〜3 ± mergeNonNeurons にも拡張（計 48 件）。修正版レポート `report/neuron_merge_72h_harmonized.html`（`python3 src/neuron_merge_report.py <out> _harmonized report/neuron_merge_findings_harmonized.html`）、xlsx は `src/neuron_merge_xlsx.py <out> _harmonized`。修正版では 12/07 の「CBN-1 系が口側化胚で増える」は再現せず、「食道神経が増える」は SCDC/BayesPrism で残った
@@ -163,3 +163,11 @@
 - 対象は 96h（主）・72h（補助）。参照の半分の細胞を評価用に分け、同じ bulk を全構成で推定。ell と事前の h0 は対象時点だけから作る
 - 結論：cellsamp では補強の効果なし。セロトニン神経 2 型だけを cont-72h（+48h）の S2 で補強すると時間ずれの誤差モデル（mid/opt）で 0.3% の感度が約 2 倍（ただしその誤差モデルは 96h–72h の差から作っているので一部循環）。全細胞型の統合（B2_S1）、神経 15 型の補強（C3/D3）、DAPT 主体の補強は悪化。96h は 72h 並みにならない。推奨は A（cont-96h のみ）を主、C1_S2/C2_S2 を併記
 - Snakemake 本体を `--nolock` で 2 つ起動すると同じジョブを重複投入する。1 つだけにする
+
+## RareDeconv PoC9（階層的な縮小 H1・頑健な遺伝子選択 H2、2026-12-17）
+
+- `workflow/raredeconv_poc9.smk`（`./run_raredeconv_poc9.sh`、Slurm `mem`、同時 12 ジョブ、`--nolock`）。報告書 `docs/raredeconv_poc9.md`、関連研究 `docs/raredeconv_poc9_literature.md`、総括 `docs/raredeconv_final_summary.md`。関数 `src/raredeconv9_functions.R`、構成 `src/raredeconv9_configs.R`（44 構成＋事後のアブレーション `CFG9_ABL`）、テスト `test/raredeconv_poc9/`（21 PASS）。集計 `src/raredeconv9_summary.py`、図 `src/raredeconv9_plot.py`（fig6 は gitignore）
+- 結論：H1 は No-Go（効果は無関係な型・置換細胞への縮小で再現）。神経全体の過大推定（+8〜12 ポイント）は、細胞数の少ない型の標本分散に下限 v_eff を入れるだけ（VF、λ = 0）で約 0〜2 ポイントに減る（セロトニン神経の感度と引き換え）。H2 は公開データで 0.5% の感度 +0.03〜+0.16 だが、特異性だけ・安定性だけと同等で、ウニ・プラットフォーム差では効かない。組み合わせは悪化。DAPT 補正（Phase 9）も No-Go。96h の対象には 72h の全細胞の参照の方が 96h の半分より良い（細胞数の効果、cellsamp の場合）
+- **`-R rule` は使わない。** `--rerun-triggers mtime` の下で関数ファイルを編集した後に `-R test9` を実行すると、下流の 86 ジョブが再実行対象になり出力が削除された。失敗したジョブは出力ファイルを明示して再実行し、dry-run の総数を確認してから起動する。単体テストは sbatch で直接実行する
+- Snakemake のワイルドカードが `_` を含む値で曖昧になる（`72h_other_all` → t = `72h_other`）。`wildcard_constraints` を付ける
+- DWLS（`DWLS::solveDampenedWLS`）は 4,000 遺伝子で 1 構成約 30 分（1 ジョブ 14 構成で約 4 時間・5.7 GB）。DWLS でも H1・H2 は BASE を上回らない。神経全体の過大推定は DWLS では +1 ポイント前後で、GLS 固有
